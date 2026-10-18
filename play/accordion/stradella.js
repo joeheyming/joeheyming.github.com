@@ -357,9 +357,15 @@ export function renderStradella(rootEl, opts) {
 
   const buttonForKey = (code, shiftKey) => {
     const rowEls = rootEl.querySelectorAll('.stradella-row');
+    const columns = rowEls[0] ? rowEls[0].querySelectorAll('.stradella-button') : [];
+    let anchorCol;
+    columns.forEach((btn, index) => {
+      if (anchorCol === undefined && btn.dataset.col === 'C') anchorCol = index;
+    });
     const cell = stradellaCellForKey(code, shiftKey, {
       rowCount: rowEls.length,
-      colCount: Number(rootEl.style.getPropertyValue('--col-count')) || 0,
+      colCount: Number(rootEl.style.getPropertyValue('--col-count')) || columns.length,
+      anchorCol,
       flip: currentFlip
     });
     if (!cell) return null;
