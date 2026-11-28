@@ -1,0 +1,411 @@
+/**
+ * Emoji reactions for Posts.
+ * Counts live on the post. This module owns the validator, the tray,
+ * the optimistic count, and which emoji this browser already used.
+ */
+
+export const QUICK_EMOJI = ['👍', '❤️', '😂', '🎉', '🤔'];
+export const MAX_EMOJI_UNITS = 16;
+export const MAX_DISTINCT_REACTIONS = 12;
+export const MAX_RECENT_REACT_IDS = 40;
+export const REACTED_KEY = 'posts-reacted-v1';
+/** Drop an unconfirmed tap after this, so a refused submit doesn't stick. */
+const PENDING_TTL_MS = 15000;
+
+/**
+ * One grapheme emoji: pictographic (with optional modifier / ZWJ run), a flag,
+ * or a keycap. Keep the pattern in sync with posts/apps-script.local.gs.
+ */
+const EMOJI_PATTERN =
+  /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D(?:\p{Extended_Pictographic}|\p{Emoji_Component})(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u;
+
+const REACT_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
+
+/**
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isReactionEmoji(value) {
+  if (typeof value !== 'string') return false;
+  const text = value.trim();
+  if (!text || text.length > MAX_EMOJI_UNITS) return false;
+  return EMOJI_PATTERN.test(text);
+}
+
+/**
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isReactId(value) {
+  return typeof value === 'string' && REACT_ID_PATTERN.test(value);
+}
+
+/**
+ * @param {Record<string, number>|null|undefined} reactions
+ * @returns {Array<[string, number]>}
+ */
+export function reactionEntries(reactions) {
+  if (!reactions) return [];
+  return Object.entries(reactions)
+    .filter((entry) => isReactionEmoji(entry[0]) && Number(entry[1]) > 0)
+    .map((entry) => /** @type {[string, number]} */ ([entry[0], Math.floor(Number(entry[1]))]))
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+}
+
+/**
+ * @param {Record<string, number>|null|undefined} reactions
+ */
+export function reactionTotal(reactions) {
+  return reactionEntries(reactions).reduce((sum, entry) => sum + entry[1], 0);
+}
+
+/**
+ * @param {number} count
+ */
+export function formatReactionCount(count) {
+  return count > 99 ? '99+' : String(count);
+}
+
+/**
+ * Folded counts from post metadata. Unknown emoji and non-positive counts drop.
+ * @param {Record<string, unknown>|null|undefined} metadata
+ * @returns {Record<string, number>}
+ */
+export function reactionsFromMetadata(metadata) {
+  const raw = metadata?.reactions;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  /** @type {Record<string, number>} */
+  const reactions = {};
+  for (const [emoji, count] of Object.entries(raw)) {
+    if (!isReactionEmoji(emoji)) continue;
+    const n = Number(count);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    reactions[emoji.trim()] = Math.floor(n);
+  }
+  return reactions;
+}
+
+/**
+ * @param {Record<string, unknown>|null|undefined} metadata
+ * @returns {string[]}
+ */
+export function recentReactIdsFromMetadata(metadata) {
+  const raw = metadata?.recentReactIds;
+  if (!Array.isArray(raw)) return [];
+  /** @type {string[]} */
+  const ids = [];
+  for (const id of raw) {
+    if (isReactId(id) && !ids.includes(id)) ids.push(id);
+  }
+  return ids.length > MAX_RECENT_REACT_IDS ? ids.slice(ids.length - MAX_RECENT_REACT_IDS) : ids;
+}
+
+/**
+ * @typedef {{
+ *   id: string,
+ *   reactions?: Record<string, number>,
+ *   pending?: boolean
+ * }} ReactionPost
+ */
+
+/**
+ * @typedef {{
+ *   submit: (message: { targetId: string, emoji: string, delta: 1|-1, reactId: string }) => Promise<void>,
+ *   setStatus: (msg: string, isError?: boolean) => void,
+ *   onChange: () => void
+ * }} ReactionDeps
+ */
+
+/**
+ * @param {ReactionDeps} deps
+ */
+export function createReactions(deps) {
+  /** @type {Map<string, { postId: string, emoji: string, delta: 1|-1, reactId: string, at: number }>} */
+  const pending = new Map();
+  /** reactId to reuse when the same toggle is sent again after a failed submit. */
+  /** @type {Map<string, string>} */
+  const retryIds = new Map();
+  /** @type {string|null} */
+  let openPostId = null;
+
+  function loadMine() {
+    try {
+      const raw = localStorage.getItem(REACTED_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * @param {Record<string, Record<string, string>>} mine
+   */
+  function saveMine(mine) {
+    try {
+      localStorage.setItem(REACTED_KEY, JSON.stringify(mine));
+    } catch {
+      /* private mode — the highlight just won't stick */
+    }
+  }
+
+  /**
+   * @param {string} postId
+   * @param {string} emoji
+   */
+  function mineHas(postId, emoji) {
+    const mine = loadMine();
+    const bucket = mine[postId];
+    return Boolean(bucket && typeof bucket === 'object' && typeof bucket[emoji] === 'string');
+  }
+
+  /**
+   * @param {string} postId
+   * @param {string} emoji
+   * @param {string|null} reactId
+   */
+  function setMine(postId, emoji, reactId) {
+    const mine = loadMine();
+    const bucket = mine[postId] && typeof mine[postId] === 'object' ? { ...mine[postId] } : {};
+    if (reactId) bucket[emoji] = reactId;
+    else delete bucket[emoji];
+    if (Object.keys(bucket).length) mine[postId] = bucket;
+    else delete mine[postId];
+    saveMine(mine);
+  }
+
+  /**
+   * Counts the board should show: sheet counts plus taps still in flight.
+   * @param {ReactionPost} post
+   * @returns {Record<string, number>}
+   */
+  function displayReactions(post) {
+    /** @type {Record<string, number>} */
+    const out = { ...(post.reactions || {}) };
+    for (const item of pending.values()) {
+      if (item.postId !== post.id) continue;
+      const next = (out[item.emoji] || 0) + item.delta;
+      if (next <= 0) delete out[item.emoji];
+      else out[item.emoji] = next;
+    }
+    return out;
+  }
+
+  /**
+   * @param {ReactionPost} post
+   * @param {string} emoji
+   */
+  function isPending(post, emoji) {
+    for (const item of pending.values()) {
+      if (item.postId === post.id && item.emoji === emoji) return true;
+    }
+    return false;
+  }
+
+  /**
+   * @param {ReactionPost} post
+   */
+  function signature(post) {
+    const entries = reactionEntries(displayReactions(post))
+      .map(([emoji, count]) => `${emoji}${count}`)
+      .join('|');
+    const mine = loadMine()[post.id];
+    const mineKey = mine && typeof mine === 'object' ? Object.keys(mine).sort().join(',') : '';
+    const pendingKey = [...pending.values()]
+      .filter((item) => item.postId === post.id)
+      .map((item) => `${item.emoji}${item.delta}`)
+      .join(',');
+    return `${entries}#${mineKey}#${pendingKey}#${openPostId === post.id ? 'open' : ''}`;
+  }
+
+  /**
+   * Drop a tap once the sheet has its reactId. Drop it anyway after
+   * PENDING_TTL_MS so a no-cors submit the sheet refused doesn't stick.
+   * @param {Set<string>|Iterable<string>} seenReactIds
+   */
+  function reconcile(seenReactIds) {
+    const seen = seenReactIds instanceof Set ? seenReactIds : new Set(seenReactIds);
+    const now = Date.now();
+    for (const [id, item] of pending) {
+      if (seen.has(item.reactId) || now - item.at >= PENDING_TTL_MS) pending.delete(id);
+    }
+  }
+
+  function mintReactId() {
+    return `react-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  /**
+   * @param {ReactionPost} post
+   * @param {string} emoji
+   * @param {{ toggle?: boolean }} [opts]
+   */
+  async function react(post, emoji, opts = {}) {
+    const normalized = typeof emoji === 'string' ? emoji.trim() : '';
+    if (!isReactionEmoji(normalized)) {
+      deps.setStatus("That's not an emoji", true);
+      return;
+    }
+    if (post.pending) return;
+
+    const already = mineHas(post.id, normalized);
+    if (opts.toggle === false && already) return;
+
+    if (isPending(post, normalized)) return;
+
+    const delta = already ? -1 : 1;
+    const shown = displayReactions(post);
+    const count = shown[normalized] || 0;
+    if (delta > 0 && count <= 0 && Object.keys(shown).length >= MAX_DISTINCT_REACTIONS) {
+      deps.setStatus('This note already has 12 reactions', true);
+      return;
+    }
+
+    const retryKey = `${post.id}\n${normalized}\n${delta}`;
+    const reactId = retryIds.get(retryKey) || mintReactId();
+    retryIds.set(retryKey, reactId);
+    pending.set(reactId, { postId: post.id, emoji: normalized, delta, reactId, at: Date.now() });
+    setMine(post.id, normalized, delta > 0 ? reactId : null);
+    openPostId = null;
+    deps.onChange();
+
+    try {
+      await deps.submit({ targetId: post.id, emoji: normalized, delta, reactId });
+      retryIds.delete(retryKey);
+    } catch (err) {
+      console.error(err);
+      pending.delete(reactId);
+      setMine(post.id, normalized, delta > 0 ? null : reactId);
+      deps.onChange();
+      deps.setStatus("Couldn't add your reaction — try again", true);
+    }
+  }
+
+  /**
+   * @param {ReactionPost} post
+   * @returns {HTMLElement}
+   */
+  function renderBar(post) {
+    const bar = document.createElement('div');
+    bar.className = 'react-bar';
+    bar.addEventListener('pointerdown', (event) => event.stopPropagation());
+
+    const shown = displayReactions(post);
+    for (const [emoji, count] of reactionEntries(shown)) {
+      bar.append(renderChip(post, emoji, count));
+    }
+
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'react-add';
+    add.textContent = '☺ +';
+    add.setAttribute('aria-label', 'Add a reaction');
+    add.setAttribute('aria-expanded', openPostId === post.id ? 'true' : 'false');
+    add.addEventListener('click', () => {
+      openPostId = openPostId === post.id ? null : post.id;
+      deps.onChange();
+      if (openPostId === post.id && typeof globalThis.requestAnimationFrame === 'function') {
+        globalThis.requestAnimationFrame(() => {
+          const escape = globalThis.CSS?.escape || ((value) => value);
+          const field = document.querySelector(`[data-post-id="${escape(post.id)}"] .react-custom`);
+          if (field instanceof HTMLInputElement) field.focus();
+        });
+      }
+    });
+    bar.append(add);
+
+    if (openPostId === post.id) bar.append(renderTray(post));
+    return bar;
+  }
+
+  /**
+   * @param {ReactionPost} post
+   * @param {string} emoji
+   * @param {number} count
+   */
+  function renderChip(post, emoji, count) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'react-chip';
+    if (mineHas(post.id, emoji)) chip.classList.add('is-mine');
+    if (isPending(post, emoji)) chip.classList.add('is-pending');
+    chip.setAttribute('aria-pressed', mineHas(post.id, emoji) ? 'true' : 'false');
+    chip.setAttribute('aria-label', `${emoji} ${count}`);
+
+    const glyph = document.createElement('span');
+    glyph.className = 'react-chip-emoji';
+    glyph.textContent = emoji;
+    const num = document.createElement('span');
+    num.className = 'react-chip-count';
+    num.textContent = formatReactionCount(count);
+    chip.append(glyph, num);
+    chip.addEventListener('click', () => {
+      void react(post, emoji);
+    });
+    return chip;
+  }
+
+  /**
+   * @param {ReactionPost} post
+   */
+  function renderTray(post) {
+    const tray = document.createElement('div');
+    tray.className = 'react-tray';
+
+    const quick = document.createElement('div');
+    quick.className = 'react-quick';
+    for (const emoji of QUICK_EMOJI) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'react-quick-btn';
+      if (mineHas(post.id, emoji)) button.classList.add('is-mine');
+      button.textContent = emoji;
+      button.setAttribute('aria-label', `React with ${emoji}`);
+      button.addEventListener('click', () => {
+        void react(post, emoji);
+      });
+      quick.append(button);
+    }
+
+    const field = document.createElement('input');
+    field.type = 'text';
+    field.className = 'react-custom';
+    field.maxLength = MAX_EMOJI_UNITS;
+    field.placeholder = 'Or type an emoji';
+    field.setAttribute('aria-label', 'Type an emoji');
+    field.autocomplete = 'off';
+    field.enterKeyHint = 'send';
+
+    const commit = () => {
+      const value = field.value.trim();
+      if (!value) return;
+      if (!isReactionEmoji(value)) {
+        deps.setStatus("That's not an emoji", true);
+        return;
+      }
+      field.value = '';
+      void react(post, value, { toggle: false });
+    };
+    field.addEventListener('input', () => {
+      if (isReactionEmoji(field.value.trim())) commit();
+    });
+    field.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        commit();
+      }
+    });
+
+    tray.append(quick, field);
+    return tray;
+  }
+
+  return {
+    renderBar,
+    reconcile,
+    signature,
+    displayReactions,
+    react
+  };
+}

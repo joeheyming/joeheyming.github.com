@@ -10,8 +10,10 @@
 export const CONFIG = {
   pollIntervalMs: 12000,
 
-  // Newest published notes stay on the corkboard; Browse still lists every post.
-  boardMaxNotes: 24,
+  // Newest published notes stay on the corkboard. A few older notes with
+  // the most reactions keep a slot too. Browse still lists every post.
+  boardNewestSlots: 16,
+  boardFeaturedSlots: 8,
   // Normalized distance under which a new random pin nudges away from neighbors.
   noteClearance: 0.09,
 

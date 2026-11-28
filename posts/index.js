@@ -14,6 +14,8 @@ import {
 import { createBoardCamera } from './camera.js';
 import { createTidy } from './tidy.js';
 import { createArchive } from './archive.js';
+import { createReactions, reactionTotal } from './reactions.js';
+import { hasStoredLayoutChoice, TIDY_DEFAULT_MIN_NOTES } from './tidy.js';
 
 const DEMO_KEY = 'posts-demo-v1';
 const NOTE_COLORS = ['#fff3a6', '#ffd6e7', '#cceeff', '#d9f7be', '#ffe0b5', '#e4d7ff'];
@@ -29,7 +31,8 @@ const NOTE_COLORS = ['#fff3a6', '#ffd6e7', '#cceeff', '#d9f7be', '#ffe0b5', '#e4
  *   y?: number,
  *   draft?: boolean,
  *   pending?: boolean,
- *   pinning?: boolean
+ *   pinning?: boolean,
+ *   reactions?: Record<string, number>
  * }} Post
  */
 
@@ -62,6 +65,9 @@ const els = {
   archiveSearch: document.getElementById('archive-search'),
   jumpNewest: document.getElementById('jump-newest-btn'),
   tidyBtn: document.getElementById('tidy-btn'),
+  sortNewest: document.getElementById('archive-sort-newest'),
+  sortTop: document.getElementById('archive-sort-top'),
+  sortHint: document.getElementById('archive-sort-hint'),
   status: document.getElementById('board-status'),
   honeypot: document.getElementById('note-honeypot'),
   lightbox: document.getElementById('lightbox'),
@@ -108,8 +114,12 @@ archiveApi = createArchive({
     jumpNewest: els.jumpNewest,
     tidyBtn: els.tidyBtn,
     lightbox: els.lightbox,
-    lightboxImg: /** @type {HTMLImageElement|null} */ (els.lightboxImg)
+    lightboxImg: /** @type {HTMLImageElement|null} */ (els.lightboxImg),
+    sortNewest: els.sortNewest,
+    sortTop: els.sortTop,
+    sortHint: els.sortHint
   },
+  displayReactions: (post) => reactionsApi.displayReactions(post),
   partitionPosts: () => partitionPosts(),
   livePost: (id) => livePost(id),
   displayPosition: (post) => tidy.displayPosition(post),
@@ -125,6 +135,22 @@ archiveApi = createArchive({
 });
 
 const { setupBoardCamera, applyCamera, resetCamera, pointInView } = boardCamera;
+
+const reactionsApi = createReactions({
+  submit: async ({ targetId, emoji, delta, reactId }) => {
+    const body = buildFormBody('', '', {
+      action: 'react',
+      targetId,
+      emoji,
+      delta,
+      reactId
+    });
+    assertFormBodyFits(body);
+    if (configured) await submitToForm(body);
+  },
+  setStatus,
+  onChange: () => renderBoard()
+});
 
 const { setLayoutMode, sizeBoardSurface, packTidyGrid, displayPosition, clearTidySlots } = tidy;
 
@@ -206,11 +232,13 @@ async function init() {
     const drafts = posts.filter((p) => p.draft);
     posts = [...drafts, ...loadDemoPosts()];
     renderBoard();
+    maybeDefaultTidy();
     maybeFocusPendingPost();
     return;
   }
 
   await pollFeed();
+  maybeDefaultTidy();
   maybeFocusPendingPost();
   setInterval(() => {
     pollFeed().catch(() => {});
@@ -414,30 +442,42 @@ function createPostMetadata(x, y, { avoidOverlap = false } = {}) {
 }
 
 /**
- * Spiral away from neighbors so random pins don't stack.
+ * Put a new note in the largest open gap, inside the 0.06–0.94 board.
  * @param {number} x
  * @param {number} y
  * @param {string} [excludeId]
  */
 function findClearPosition(x, y, excludeId) {
-  const clearance = CONFIG.noteClearance || 0.09;
-  const occupied = partitionPosts().board.filter((p) => p.id !== excludeId);
-  let px = clampCoordinate(x, 0.5);
-  let py = clampCoordinate(y, 0.5);
-
-  for (let attempt = 0; attempt < 14; attempt++) {
-    const clash = occupied.some((p) => {
-      const pos = positionFor(p.id, p);
-      return Math.hypot(pos.x - px, pos.y - py) < clearance;
-    });
-    if (!clash) return { x: Number(px.toFixed(4)), y: Number(py.toFixed(4)) };
-    const angle = attempt * 2.399;
-    const radius = clearance + attempt * 0.025;
-    px = clampCoordinate(x + Math.cos(angle) * radius, 0.5);
-    py = clampCoordinate(y + Math.sin(angle) * radius, 0.5);
+  const occupied = partitionPosts()
+    .board.filter((p) => p.id !== excludeId)
+    .map((p) => positionFor(p.id, p));
+  const min = 0.06;
+  const max = 0.94;
+  const steps = 8;
+  /** @type {Array<{ x: number, y: number }>} */
+  const candidates = [{ x: clampCoordinate(x, 0.5), y: clampCoordinate(y, 0.5) }];
+  for (let col = 0; col <= steps; col++) {
+    for (let row = 0; row <= steps; row++) {
+      candidates.push({
+        x: min + ((max - min) * col) / steps,
+        y: min + ((max - min) * row) / steps
+      });
+    }
   }
 
-  return { x: Number(px.toFixed(4)), y: Number(py.toFixed(4)) };
+  let best = candidates[0];
+  let bestDist = -1;
+  for (const candidate of candidates) {
+    let nearest = Infinity;
+    for (const pos of occupied) {
+      nearest = Math.min(nearest, Math.hypot(pos.x - candidate.x, pos.y - candidate.y));
+    }
+    if (nearest > bestDist) {
+      bestDist = nearest;
+      best = candidate;
+    }
+  }
+  return { x: Number(best.x.toFixed(4)), y: Number(best.y.toFixed(4)) };
 }
 
 function assertFormBodyFits(body) {
@@ -456,10 +496,20 @@ async function submitToForm(body) {
 
 async function pollFeed() {
   const { cols, rows } = await fetchTab(CONFIG.responsesTab);
-  const { posts: visibleRemote } = parseBoardPosts(cols, rows);
+  const { posts: visibleRemote, seenReactIds } = parseBoardPosts(cols, rows);
+  reactionsApi.reconcile(seenReactIds);
   posts = mergeLocalWithRemote(posts, visibleRemote);
   renderBoard();
   if (activeDraftId) focusDraft(activeDraftId);
+}
+
+/** First visit on a busy board opens in Tidy. A stored Tidy or Scatter choice wins. */
+function maybeDefaultTidy() {
+  if (hasStoredLayoutChoice() || tidy.getLayoutMode() === 'tidy') return;
+  const published = posts.filter((post) => !post.draft && !post.pending).length;
+  if (published > TIDY_DEFAULT_MIN_NOTES) {
+    setLayoutMode('tidy', { persist: false, announce: false });
+  }
 }
 
 /** @param {string} id */
@@ -477,10 +527,22 @@ function partitionPosts() {
     else published.push(post);
   }
   published.sort((a, b) => b.ts - a.ts);
-  const max = CONFIG.boardMaxNotes || 24;
+  const newestCount = CONFIG.boardNewestSlots || 16;
+  const featuredCount = CONFIG.boardFeaturedSlots || 8;
+  const newest = published.slice(0, newestCount);
+  const newestIds = new Set(newest.map((post) => post.id));
+  const featured = published
+    .filter((post) => !newestIds.has(post.id))
+    .sort(
+      (a, b) =>
+        reactionTotal(reactionsApi.displayReactions(b)) -
+          reactionTotal(reactionsApi.displayReactions(a)) || b.ts - a.ts
+    )
+    .slice(0, featuredCount);
+  const onBoard = new Set([...newest, ...featured].map((post) => post.id));
   return {
-    board: [...drafts, ...pending, ...published.slice(0, max)],
-    archive: published.slice(max),
+    board: [...drafts, ...pending, ...newest, ...featured],
+    archive: published.filter((post) => !onBoard.has(post.id)),
     all: [...pending, ...published],
     newestPublished: published[0] || pending[0] || null
   };
@@ -506,7 +568,7 @@ function noteSignature(post) {
   }
   return `${tidy.getLayoutMode()}|p|${post.pending ? 1 : 0}|${post.email}|${
     post.text
-  }|${attachmentSignature(post)}`;
+  }|${attachmentSignature(post)}|${reactionsApi.signature(post)}`;
 }
 
 function getBoardSurface() {
@@ -861,6 +923,7 @@ function renderPublishedNote(post) {
   body.innerHTML = renderMarkdown(post.text || '');
 
   article.append(meta, body);
+  if (!post.pending) article.append(reactionsApi.renderBar(post));
 
   return article;
 }

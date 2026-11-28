@@ -4,6 +4,7 @@
  */
 
 import { formatWhen, previewText } from './feed.js';
+import { formatReactionCount, reactionEntries, reactionTotal } from './reactions.js';
 
 /**
  * @typedef {{
@@ -16,7 +17,8 @@ import { formatWhen, previewText } from './feed.js';
  *   y?: number,
  *   draft?: boolean,
  *   pending?: boolean,
- *   pinning?: boolean
+ *   pinning?: boolean,
+ *   reactions?: Record<string, number>
  * }} Post
  */
 
@@ -33,8 +35,12 @@ import { formatWhen, previewText } from './feed.js';
  *     jumpNewest: HTMLElement|null,
  *     tidyBtn: HTMLElement|null,
  *     lightbox: HTMLElement|null,
- *     lightboxImg: HTMLImageElement|null
+ *     lightboxImg: HTMLImageElement|null,
+ *     sortNewest: HTMLElement|null,
+ *     sortTop: HTMLElement|null,
+ *     sortHint: HTMLElement|null
  *   },
+ *   displayReactions: (post: Post) => Record<string, number>,
  *   partitionPosts: () => {
  *     board: Post[],
  *     archive: Post[],
@@ -59,6 +65,8 @@ import { formatWhen, previewText } from './feed.js';
 export function createArchive(deps) {
   let archiveOpen = false;
   let archiveQuery = '';
+  /** @type {'newest'|'top'} */
+  let archiveSort = 'newest';
 
   function isOpen() {
     return archiveOpen;
@@ -74,9 +82,21 @@ export function createArchive(deps) {
       return;
     }
     deps.els.archiveList.replaceChildren();
-    const matches = archiveQuery
+    const queried = archiveQuery
       ? all.filter((post) => `${post.text} ${post.email}`.toLowerCase().includes(archiveQuery))
       : all;
+    const anyReactions = all.some((post) => reactionTotal(deps.displayReactions(post)) > 0);
+    const showNewestFallback = archiveSort === 'top' && !anyReactions;
+    if (deps.els.sortHint) deps.els.sortHint.hidden = !showNewestFallback;
+    const matches = showNewestFallback
+      ? queried
+      : archiveSort === 'top'
+      ? [...queried].sort(
+          (a, b) =>
+            reactionTotal(deps.displayReactions(b)) - reactionTotal(deps.displayReactions(a)) ||
+            b.ts - a.ts
+        )
+      : queried;
 
     if (!matches.length) {
       const empty = document.createElement('p');
@@ -107,6 +127,18 @@ export function createArchive(deps) {
       text.className = 'archive-item-text';
       text.textContent = previewText(post.text) || 'Note';
       body.append(when, text);
+      const chips = reactionEntries(deps.displayReactions(post));
+      if (chips.length) {
+        const row = document.createElement('span');
+        row.className = 'archive-reactions';
+        for (const [emoji, count] of chips) {
+          const chip = document.createElement('span');
+          chip.className = 'archive-reaction';
+          chip.textContent = `${emoji} ${formatReactionCount(count)}`;
+          row.append(chip);
+        }
+        body.append(row);
+      }
       if (post.email) {
         const author = document.createElement('span');
         author.className = 'archive-item-author';
@@ -137,6 +169,7 @@ export function createArchive(deps) {
     if (deps.els.jumpNewest) {
       deps.els.jumpNewest.hidden = !newestPublished;
     }
+    syncSortButtons();
     if (deps.els.tidyBtn) {
       const tidy = deps.getLayoutMode() === 'tidy';
       deps.els.tidyBtn.textContent = tidy ? 'Scatter' : 'Tidy';
@@ -158,9 +191,24 @@ export function createArchive(deps) {
       archiveQuery = (deps.els.archiveSearch?.value || '').trim().toLowerCase();
       renderArchiveList(deps.partitionPosts().all);
     });
+    deps.els.sortNewest?.addEventListener('click', () => setArchiveSort('newest'));
+    deps.els.sortTop?.addEventListener('click', () => setArchiveSort('top'));
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && archiveOpen) closeArchive();
     });
+  }
+
+  /** @param {'newest'|'top'} sort */
+  function setArchiveSort(sort) {
+    archiveSort = sort;
+    syncSortButtons();
+    if (archiveOpen) renderArchiveList(deps.partitionPosts().all);
+  }
+
+  function syncSortButtons() {
+    const newest = archiveSort === 'newest';
+    deps.els.sortNewest?.setAttribute('aria-pressed', newest ? 'true' : 'false');
+    deps.els.sortTop?.setAttribute('aria-pressed', newest ? 'false' : 'true');
   }
 
   function openArchive() {

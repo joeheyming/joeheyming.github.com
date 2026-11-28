@@ -161,7 +161,18 @@
           Close
         </button>
       </div>
-      <p class="archive-panel-hint">Search every post, newest first.</p>
+      <p class="archive-panel-hint">Search every post.</p>
+      <div class="archive-sort" role="group" aria-label="Sort posts">
+        <button type="button" id="archive-sort-newest" class="btn ghost sm" aria-pressed="true">
+          Newest
+        </button>
+        <button type="button" id="archive-sort-top" class="btn ghost sm" aria-pressed="false">
+          Top
+        </button>
+      </div>
+      <p id="archive-sort-hint" class="archive-sort-hint" hidden>
+        No reactions yet — showing newest.
+      </p>
       <input
         id="archive-search"
         class="archive-search"

@@ -153,6 +153,28 @@ body {
   outline-offset: 1px;
 }
 
+.archive-sort {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+}
+
+.archive-sort .btn[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary-soft);
+  font-weight: 650;
+}
+
+.archive-sort-hint {
+  margin: -0.2rem 0 0.7rem;
+  color: var(--text-2);
+  font-size: 0.82rem;
+}
+
+.archive-sort-hint[hidden] {
+  display: none !important;
+}
+
 .archive-list {
   flex: 1;
   overflow: auto;
@@ -247,6 +269,17 @@ body {
 .archive-item-author {
   color: var(--text-2);
   font-size: 0.78rem;
+}
+
+.archive-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.archive-reaction {
+  color: var(--text-2);
+  font-size: 0.75rem;
 }
 
 .post.is-flash {
@@ -637,6 +670,101 @@ body {
 
 .post-body a {
   color: #315b86;
+}
+
+.react-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+
+.react-chip,
+.react-add,
+.react-quick-btn {
+  appearance: none;
+  border: 1px solid rgba(41, 36, 25, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  color: var(--note-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.react-chip,
+.react-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.12rem 0.45rem;
+  font-size: 0.78rem;
+}
+
+.react-chip.is-mine,
+.react-quick-btn.is-mine {
+  border-color: rgba(41, 36, 25, 0.55);
+  background: rgba(255, 255, 255, 0.72);
+  font-weight: 650;
+}
+
+.react-chip.is-pending {
+  opacity: 0.55;
+}
+
+.react-add {
+  opacity: 0.45;
+}
+
+.post:hover .react-add,
+.post:focus-within .react-add,
+.react-add[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.react-chip:focus-visible,
+.react-add:focus-visible,
+.react-quick-btn:focus-visible,
+.react-custom:focus-visible {
+  outline: 2px solid var(--focus-ring-inner);
+  outline-offset: 1px;
+}
+
+.react-tray {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.react-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.react-quick-btn {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  font-size: 1rem;
+}
+
+.react-custom {
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid rgba(41, 36, 25, 0.18);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.35);
+  color: var(--note-ink);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+@media (hover: none) {
+  .react-add {
+    opacity: 1;
+  }
 }
 
 .post-attachments {
