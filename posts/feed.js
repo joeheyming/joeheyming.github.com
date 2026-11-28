@@ -4,6 +4,13 @@
  */
 
 import { CONFIG, isConfigured } from './config.js';
+import {
+  isReactionEmoji,
+  isReactId,
+  MAX_DISTINCT_REACTIONS,
+  reactionsFromMetadata,
+  recentReactIdsFromMetadata
+} from './reactions.js';
 
 /**
  * @typedef {{
@@ -25,7 +32,8 @@ import { CONFIG, isConfigured } from './config.js';
  *   email: string,
  *   x: number,
  *   y: number,
- *   pending: boolean
+ *   pending: boolean,
+ *   reactions: Record<string, number>
  * }} BoardPost
  */
 
@@ -274,7 +282,7 @@ function isPostMetadataCell(raw) {
   if (!meta) return false;
   if (typeof meta.id === 'string' && meta.id) return true;
   if (
-    (meta.action === 'remove' || meta.action === 'move') &&
+    (meta.action === 'remove' || meta.action === 'move' || meta.action === 'react') &&
     typeof meta.targetId === 'string' &&
     meta.targetId
   ) {
@@ -297,7 +305,7 @@ function columnsFor(cols, rows) {
  * Build visible remote board posts from a gviz table (moves, removes, chunks).
  * @param {string[]} cols
  * @param {unknown[][]} rows
- * @returns {{ posts: BoardPost[], removedIds: Set<string> }}
+ * @returns {{ posts: BoardPost[], removedIds: Set<string>, seenReactIds: Set<string> }}
  */
 export function parseBoardPosts(cols, rows) {
   const { tIdx, textIdx, attachIdx, emailIdx, metadataIdx, honeyIdx } = columnsFor(cols, rows);
@@ -309,6 +317,12 @@ export function parseBoardPosts(cols, rows) {
   const removedIds = new Set();
   /** @type {Map<string, { x: number, y: number }>} */
   const movedPositions = new Map();
+  /** @type {Array<{ targetId: string, emoji: string, delta: unknown, reactId: string }>} */
+  const reactEvents = [];
+  /** @type {Set<string>} */
+  const seenReactIds = new Set();
+  /** @type {Map<string, Set<string>>} */
+  const recentById = new Map();
 
   for (const row of rows) {
     const honey = honeyIdx < row.length ? row[honeyIdx] : '';
@@ -327,6 +341,17 @@ export function parseBoardPosts(cols, rows) {
     }
     if (metadata?.action === 'move' && typeof metadata.targetId === 'string') {
       movedPositions.set(metadata.targetId, positionFor(metadata.targetId, metadata));
+      continue;
+    }
+    if (metadata?.action === 'react' && typeof metadata.targetId === 'string') {
+      const reactId = typeof metadata.reactId === 'string' ? metadata.reactId : '';
+      if (reactId) seenReactIds.add(reactId);
+      reactEvents.push({
+        targetId: metadata.targetId,
+        emoji: typeof metadata.emoji === 'string' ? metadata.emoji : '',
+        delta: metadata.delta,
+        reactId
+      });
       continue;
     }
     const chunk = parseAttachmentChunk(rawAttachment);
@@ -357,6 +382,7 @@ export function parseBoardPosts(cols, rows) {
     const fallbackId = `sheet-${ts}-${hashStr(text)}`;
     const id = typeof metadata?.id === 'string' && metadata.id ? metadata.id : fallbackId;
     const position = positionFor(id, metadata);
+    rememberReactionState(id, metadata, recentById, seenReactIds);
     remote.push({
       id,
       ts: ts || Date.now(),
@@ -364,7 +390,8 @@ export function parseBoardPosts(cols, rows) {
       attachments: [],
       email,
       ...position,
-      pending: false
+      pending: false,
+      reactions: reactionsFromMetadata(metadata)
     });
   }
 
@@ -375,6 +402,7 @@ export function parseBoardPosts(cols, rows) {
     const id =
       typeof group.metadata?.id === 'string' && group.metadata.id ? group.metadata.id : fallbackId;
     const position = positionFor(id, group.metadata);
+    rememberReactionState(id, group.metadata, recentById, seenReactIds);
     remote.push({
       id,
       ts: group.ts || Date.now(),
@@ -382,7 +410,8 @@ export function parseBoardPosts(cols, rows) {
       attachments: [],
       email: group.email,
       ...position,
-      pending: false
+      pending: false,
+      reactions: reactionsFromMetadata(group.metadata)
     });
   }
 
@@ -394,9 +423,59 @@ export function parseBoardPosts(cols, rows) {
     }
   }
 
+  applyUnfoldedReactions(remote, reactEvents, recentById);
+
   const posts = remote.filter((post) => !removedIds.has(post.id));
   posts.sort((a, b) => b.ts - a.ts);
-  return { posts, removedIds };
+  return { posts, removedIds, seenReactIds };
+}
+
+/**
+ * @param {string} id
+ * @param {Record<string, unknown>|null} metadata
+ * @param {Map<string, Set<string>>} recentById
+ * @param {Set<string>} seenReactIds
+ */
+function rememberReactionState(id, metadata, recentById, seenReactIds) {
+  const recent = new Set(recentReactIdsFromMetadata(metadata));
+  for (const reactId of recent) seenReactIds.add(reactId);
+  recentById.set(id, recent);
+}
+
+/**
+ * Add react rows compaction has not folded yet. A reactId already stored on
+ * the post, or repeated in this table, does not change the count.
+ * @param {BoardPost[]} remote
+ * @param {Array<{ targetId: string, emoji: string, delta: unknown, reactId: string }>} events
+ * @param {Map<string, Set<string>>} recentById
+ */
+function applyUnfoldedReactions(remote, events, recentById) {
+  /** @type {Map<string, BoardPost>} */
+  const byId = new Map(remote.map((post) => [post.id, post]));
+  for (const event of events) {
+    const post = byId.get(event.targetId);
+    if (!post) continue;
+    const seen = recentById.get(post.id) || new Set();
+    if (!isReactId(event.reactId) || seen.has(event.reactId)) continue;
+    if (!isReactionEmoji(event.emoji)) continue;
+    if (event.delta !== 1 && event.delta !== -1) continue;
+    const emoji = event.emoji.trim();
+    const count = post.reactions[emoji] || 0;
+    if (
+      event.delta > 0 &&
+      count <= 0 &&
+      Object.keys(post.reactions).length >= MAX_DISTINCT_REACTIONS
+    ) {
+      if (event.reactId) seen.add(event.reactId);
+      recentById.set(post.id, seen);
+      continue;
+    }
+    const next = count + event.delta;
+    if (next <= 0) delete post.reactions[emoji];
+    else post.reactions[emoji] = next;
+    if (event.reactId) seen.add(event.reactId);
+    recentById.set(post.id, seen);
+  }
 }
 
 /**
@@ -459,7 +538,7 @@ export async function fetchLatestPost() {
       removedIds.add(metadata.targetId);
       continue;
     }
-    if (metadata?.action === 'move') continue;
+    if (metadata?.action === 'move' || metadata?.action === 'react') continue;
 
     const chunk = parseAttachmentChunk(rawAttachment);
     if (chunk) {

@@ -4,6 +4,8 @@
  */
 
 export const LAYOUT_KEY = 'posts-layout-v1';
+/** Scatter until the board is busier than this, unless the visitor chose a layout. */
+export const TIDY_DEFAULT_MIN_NOTES = 12;
 
 // Tidy view geometry, in surface pixels.
 export const TIDY_GAP = 28;
@@ -17,6 +19,16 @@ export function loadLayoutMode() {
     return localStorage.getItem(LAYOUT_KEY) === 'tidy' ? 'tidy' : 'scatter';
   } catch {
     return 'scatter';
+  }
+}
+
+/** True when this browser has pressed Tidy or Scatter. An automatic default does not count. */
+export function hasStoredLayoutChoice() {
+  try {
+    const value = localStorage.getItem(LAYOUT_KEY);
+    return value === 'tidy' || value === 'scatter';
+  } catch {
+    return false;
   }
 }
 
@@ -54,18 +66,27 @@ export function createTidy(deps) {
     tidySlots = new Map();
   }
 
-  /** @param {'scatter'|'tidy'} mode */
-  function setLayoutMode(mode) {
+  /**
+   * @param {'scatter'|'tidy'} mode
+   * @param {{ persist?: boolean, announce?: boolean }} [opts]
+   */
+  function setLayoutMode(mode, opts = {}) {
     layoutMode = mode === 'tidy' ? 'tidy' : 'scatter';
-    try {
-      localStorage.setItem(LAYOUT_KEY, layoutMode);
-    } catch {
-      /* private mode — the toggle just won't stick */
+    if (opts.persist !== false) {
+      try {
+        localStorage.setItem(LAYOUT_KEY, layoutMode);
+      } catch {
+        /* private mode — the toggle just won't stick */
+      }
     }
     deps.getBoard()?.classList.toggle('is-tidy', layoutMode === 'tidy');
     deps.renderBoard();
     deps.resetCamera();
-    deps.setStatus(layoutMode === 'tidy' ? 'Tidied — newest note first' : 'Back to the cork board');
+    if (opts.announce !== false) {
+      deps.setStatus(
+        layoutMode === 'tidy' ? 'Tidied — newest note first' : 'Back to the cork board'
+      );
+    }
   }
 
   /** Card width and column count for the tidy grid, derived from the viewport. */

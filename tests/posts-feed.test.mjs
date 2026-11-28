@@ -124,6 +124,139 @@ test('parseBoardPosts reads notes when metadata and honeypot titles are swapped'
   assert.equal(posts[0].y, 0.3);
 });
 
+test('parseBoardPosts folds reactions and applies unseen react rows once', () => {
+  const cols = ['Timestamp', 'text', 'attachment', 'name', 'metadata', 'honeypot'];
+  const rows = [
+    [
+      'Date(2026,10,1,12,0,0)',
+      'Hello',
+      '',
+      '',
+      JSON.stringify({
+        id: 'post-1',
+        action: 'post',
+        x: 0.2,
+        y: 0.3,
+        reactions: { '👍': 2, nope: 4 },
+        recentReactIds: ['react-already-1']
+      }),
+      ''
+    ],
+    [
+      'Date(2026,10,1,12,1,0)',
+      '',
+      '',
+      '',
+      JSON.stringify({
+        action: 'react',
+        targetId: 'post-1',
+        emoji: '👍',
+        delta: 1,
+        reactId: 'react-already-1'
+      }),
+      ''
+    ],
+    [
+      'Date(2026,10,1,12,2,0)',
+      '',
+      '',
+      '',
+      JSON.stringify({
+        action: 'react',
+        targetId: 'post-1',
+        emoji: '😂',
+        delta: 1,
+        reactId: 'react-new-laugh'
+      }),
+      ''
+    ],
+    [
+      'Date(2026,10,1,12,3,0)',
+      '',
+      '',
+      '',
+      JSON.stringify({
+        action: 'react',
+        targetId: 'post-1',
+        emoji: '😂',
+        delta: 1,
+        reactId: 'react-new-laugh'
+      }),
+      ''
+    ],
+    [
+      'Date(2026,10,1,12,4,0)',
+      '',
+      '',
+      '',
+      JSON.stringify({
+        action: 'react',
+        targetId: 'post-1',
+        emoji: 'not emoji',
+        delta: 1,
+        reactId: 'react-invalid-1'
+      }),
+      ''
+    ]
+  ];
+
+  const { posts, seenReactIds } = parseBoardPosts(cols, rows);
+  assert.equal(posts.length, 1);
+  assert.deepEqual(posts[0].reactions, { '👍': 2, '😂': 1 });
+  assert.ok(seenReactIds.has('react-already-1'));
+  assert.ok(seenReactIds.has('react-new-laugh'));
+});
+
+test('parseBoardPosts ignores a 13th distinct emoji', () => {
+  /** @type {Record<string, number>} */
+  const reactions = {};
+  const emoji = ['👍', '❤️', '😂', '🎉', '🤔', '🔥', '✨', '👀', '💀', '🫡', '🌟', '💯'];
+  for (const item of emoji) reactions[item] = 1;
+  const cols = ['Timestamp', 'text', 'attachment', 'name', 'metadata', 'honeypot'];
+  const rows = [
+    [
+      'Date(2026,10,2,12,0,0)',
+      'Full',
+      '',
+      '',
+      JSON.stringify({ id: 'post-full', action: 'post', x: 0.4, y: 0.4, reactions }),
+      ''
+    ],
+    [
+      'Date(2026,10,2,12,1,0)',
+      '',
+      '',
+      '',
+      JSON.stringify({
+        action: 'react',
+        targetId: 'post-full',
+        emoji: '🚀',
+        delta: 1,
+        reactId: 'react-thirteenth'
+      }),
+      ''
+    ],
+    [
+      'Date(2026,10,2,12,2,0)',
+      '',
+      '',
+      '',
+      JSON.stringify({
+        action: 'react',
+        targetId: 'post-full',
+        emoji: '👍',
+        delta: 1,
+        reactId: 'react-existing-up'
+      }),
+      ''
+    ]
+  ];
+  const { posts } = parseBoardPosts(cols, rows);
+  assert.equal(Object.keys(posts[0].reactions).length, 12);
+  assert.equal(posts[0].reactions['🚀'], undefined);
+  assert.equal(posts[0].reactions['👍'], 2);
+});
+
 test('remoteSomeMatch and mergeLocalWithRemote keep unmatched pending', () => {
   const remote = [{ id: 'a', text: 'hi', attachments: [], ts: 1000 }];
   const local = [
