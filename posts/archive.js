@@ -33,7 +33,6 @@ import { formatReactionCount, reactionEntries, reactionTotal } from './reactions
  *     archiveList: HTMLElement|null,
  *     archiveSearch: HTMLInputElement|null,
  *     jumpNewest: HTMLElement|null,
- *     tidyBtn: HTMLElement|null,
  *     lightbox: HTMLElement|null,
  *     lightboxImg: HTMLImageElement|null,
  *     sortNewest: HTMLElement|null,
@@ -48,12 +47,10 @@ import { formatReactionCount, reactionEntries, reactionTotal } from './reactions
  *     newestPublished: Post|null
  *   },
  *   livePost: (id: string) => Post|null,
- *   displayPosition: (post: Post) => { x: number, y: number },
- *   panCameraToNormalized: (x: number, y: number) => void,
+ *   centerElement: (el: HTMLElement) => void,
  *   openLightbox: (src: string) => void,
  *   setStatus: (msg: string, isError?: boolean) => void,
  *   flashElement: (el: HTMLElement) => void,
- *   getLayoutMode: () => 'scatter'|'tidy',
  *   getPendingFocusPostId: () => string|null,
  *   setPendingFocusPostId: (id: string|null) => void
  * }} ArchiveDeps
@@ -170,14 +167,6 @@ export function createArchive(deps) {
       deps.els.jumpNewest.hidden = !newestPublished;
     }
     syncSortButtons();
-    if (deps.els.tidyBtn) {
-      const tidy = deps.getLayoutMode() === 'tidy';
-      deps.els.tidyBtn.textContent = tidy ? 'Scatter' : 'Tidy';
-      deps.els.tidyBtn.setAttribute('aria-pressed', tidy ? 'true' : 'false');
-      deps.els.tidyBtn.title = tidy
-        ? 'Scatter the notes back across the cork'
-        : 'Stack every note in a neat grid, newest first';
-    }
   }
 
   function setupArchiveUi() {
@@ -270,11 +259,7 @@ export function createArchive(deps) {
     const onBoard = deps.els.board?.querySelector(`[data-post-id="${CSS.escape(id)}"]`);
     if (onBoard instanceof HTMLElement) {
       closeArchive();
-      const post = deps.livePost(id);
-      if (post) {
-        const position = deps.displayPosition(post);
-        deps.panCameraToNormalized(position.x, position.y);
-      }
+      deps.centerElement(onBoard);
       deps.flashElement(onBoard);
       onBoard.focus({ preventScroll: true });
       deps.setStatus('Found that note');

@@ -11,7 +11,6 @@ export const FAR_ZOOM = 0.7;
  *   getBoard: () => HTMLElement|null,
  *   camera: { x: number, y: number, zoom: number },
  *   getBoardSurface: () => HTMLElement|null,
- *   getLayoutMode: () => 'scatter'|'tidy',
  *   getArchiveOpen: () => boolean,
  *   sizeBoardSurface: () => void,
  *   clampCoordinate: (value: unknown, fallback: number) => number,
@@ -63,7 +62,12 @@ export function createBoardCamera(deps) {
     if (!surface) return;
     const { camera } = deps;
     surface.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
-    deps.getBoard()?.classList.toggle('is-far', camera.zoom < FAR_ZOOM);
+    const board = deps.getBoard();
+    if (!board) return;
+    board.style.setProperty('--cam-x', `${camera.x}px`);
+    board.style.setProperty('--cam-y', `${camera.y}px`);
+    board.style.setProperty('--cam-z', String(camera.zoom));
+    board.classList.toggle('is-far', camera.zoom < FAR_ZOOM);
   }
 
   function boardPointFromClient(clientX, clientY) {
@@ -101,17 +105,26 @@ export function createBoardCamera(deps) {
     centerCameraOnWorld(x * surface.offsetWidth, y * surface.offsetHeight);
   }
 
+  /** Put the note's visible box in the middle of the screen. */
+  function centerElement(el) {
+    const board = deps.getBoard();
+    if (!board || !(el instanceof HTMLElement)) return;
+    const boardRect = board.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    deps.camera.x += boardRect.left + boardRect.width / 2 - (rect.left + rect.width / 2);
+    deps.camera.y += boardRect.top + boardRect.height / 2 - (rect.top + rect.height / 2);
+    applyCamera();
+  }
+
   function resetCamera({ announce = false } = {}) {
-    // In tidy mode the packed height is authoritative; re-sizing here would squash it.
-    if (deps.getLayoutMode() !== 'tidy') deps.sizeBoardSurface();
+    deps.sizeBoardSurface();
     const board = deps.getBoard();
     const surface = deps.getBoardSurface();
     if (!board || !surface) return;
     deps.camera.zoom = 1;
     deps.camera.x = (board.clientWidth - surface.offsetWidth) / 2;
-    // Tidy mode reads top-down, so start at the newest row instead of the middle.
-    deps.camera.y =
-      deps.getLayoutMode() === 'tidy' ? 0 : (board.clientHeight - surface.offsetHeight) / 2;
+    deps.camera.y = (board.clientHeight - surface.offsetHeight) / 2;
     applyCamera();
     cameraReady = true;
     if (announce) deps.setStatus('View reset');
@@ -166,7 +179,7 @@ export function createBoardCamera(deps) {
       (event) => {
         if (deps.getArchiveOpen()) return;
         event.preventDefault();
-        const factor = Math.exp(-event.deltaY * 0.0015);
+        const factor = Math.exp(-event.deltaY * 0.0011);
         zoomAtClient(event.clientX, event.clientY, deps.camera.zoom * factor);
       },
       { passive: false }
@@ -174,11 +187,8 @@ export function createBoardCamera(deps) {
 
     board.addEventListener('pointerdown', (event) => {
       if (!(event.target instanceof Element)) return;
-      // Tidy cards can't be dragged, so they pan the board like bare cork does.
       const controls = 'button, a, input, textarea, audio, video, dialog';
-      if (event.target.closest(deps.getLayoutMode() === 'tidy' ? controls : `.post, ${controls}`)) {
-        return;
-      }
+      if (event.target.closest(`.post, ${controls}`)) return;
       if (event.button !== 0 && event.button !== 1) return;
 
       event.preventDefault();
@@ -290,6 +300,7 @@ export function createBoardCamera(deps) {
     applyCamera,
     resetCamera,
     panCameraToNormalized,
+    centerElement,
     centerCameraOnWorld,
     pointInView,
     boardPointFromClient,

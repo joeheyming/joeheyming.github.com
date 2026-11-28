@@ -14,14 +14,19 @@ export const CONFIG = {
   // the most reactions keep a slot too. Browse still lists every post.
   boardNewestSlots: 16,
   boardFeaturedSlots: 8,
-  // Normalized distance under which a new random pin nudges away from neighbors.
-  noteClearance: 0.09,
+  // Fraction of the world. Small so notes can sit together as a cluster.
+  noteClearance: 0.02,
+  // How far a new note may wander from the spot it was dropped.
+  clusterSpread: 0.06,
 
-  // Figma-style canvas camera.
-  minZoom: 0.4,
-  maxZoom: 2.75,
-  // World size as a multiple of the viewport (gives room to pan).
-  worldScale: 1.85,
+  // Figma-style canvas camera. minZoom pulls back past the whole world so the
+  // cork shows around it. maxZoom is close enough to read a note on a phone.
+  minZoom: 0.18,
+  maxZoom: 4,
+  // World size as a multiple of the viewport. A bit larger than the screen so a
+  // second cluster can sit off to the side. Saved positions are fractions of
+  // this world, so a bigger number pushes every note farther apart.
+  worldScale: 2.5,
 
   // Google Form `formResponse` URL.
   // https://docs.google.com/forms/d/e/<FORM_ID>/formResponse
