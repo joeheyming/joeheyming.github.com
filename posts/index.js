@@ -12,10 +12,8 @@ import {
   formatWhen
 } from './feed.js';
 import { createBoardCamera } from './camera.js';
-import { createTidy } from './tidy.js';
 import { createArchive } from './archive.js';
 import { createReactions, reactionTotal } from './reactions.js';
-import { hasStoredLayoutChoice, TIDY_DEFAULT_MIN_NOTES } from './tidy.js';
 
 const DEMO_KEY = 'posts-demo-v1';
 const NOTE_COLORS = ['#fff3a6', '#ffd6e7', '#cceeff', '#d9f7be', '#ffe0b5', '#e4d7ff'];
@@ -64,7 +62,6 @@ const els = {
   archiveList: document.getElementById('archive-list'),
   archiveSearch: document.getElementById('archive-search'),
   jumpNewest: document.getElementById('jump-newest-btn'),
-  tidyBtn: document.getElementById('tidy-btn'),
   sortNewest: document.getElementById('archive-sort-newest'),
   sortTop: document.getElementById('archive-sort-top'),
   sortHint: document.getElementById('archive-sort-hint'),
@@ -79,24 +76,12 @@ const configured = isConfigured();
 /** @type {ReturnType<typeof createArchive>} */
 let archiveApi;
 
-const tidy = createTidy({
-  getBoard: () => els.board,
-  getBoardSurface: () => getBoardSurface(),
-  resetCamera: (...args) => boardCamera.resetCamera(...args),
-  renderBoard: () => renderBoard(),
-  applyNotePosition: (el, post) => applyNotePosition(el, post),
-  positionFor,
-  CONFIG,
-  setStatus
-});
-
 const boardCamera = createBoardCamera({
   getBoard: () => els.board,
   camera,
   getBoardSurface: () => getBoardSurface(),
-  getLayoutMode: () => tidy.getLayoutMode(),
   getArchiveOpen: () => archiveApi.isOpen(),
-  sizeBoardSurface: () => tidy.sizeBoardSurface(),
+  sizeBoardSurface: () => sizeBoardSurface(),
   clampCoordinate,
   CONFIG,
   setStatus
@@ -112,7 +97,6 @@ archiveApi = createArchive({
     archiveList: els.archiveList,
     archiveSearch: /** @type {HTMLInputElement|null} */ (els.archiveSearch),
     jumpNewest: els.jumpNewest,
-    tidyBtn: els.tidyBtn,
     lightbox: els.lightbox,
     lightboxImg: /** @type {HTMLImageElement|null} */ (els.lightboxImg),
     sortNewest: els.sortNewest,
@@ -122,19 +106,17 @@ archiveApi = createArchive({
   displayReactions: (post) => reactionsApi.displayReactions(post),
   partitionPosts: () => partitionPosts(),
   livePost: (id) => livePost(id),
-  displayPosition: (post) => tidy.displayPosition(post),
-  panCameraToNormalized: (x, y) => boardCamera.panCameraToNormalized(x, y),
+  centerElement: (el) => boardCamera.centerElement(el),
   openLightbox: (src) => openLightbox(src),
   setStatus,
   flashElement: (el) => flashElement(el),
-  getLayoutMode: () => tidy.getLayoutMode(),
   getPendingFocusPostId: () => pendingFocusPostId,
   setPendingFocusPostId: (id) => {
     pendingFocusPostId = id;
   }
 });
 
-const { setupBoardCamera, applyCamera, resetCamera, pointInView } = boardCamera;
+const { setupBoardCamera, applyCamera, resetCamera, pointInView, centerElement } = boardCamera;
 
 const reactionsApi = createReactions({
   submit: async ({ targetId, emoji, delta, reactId }) => {
@@ -151,8 +133,6 @@ const reactionsApi = createReactions({
   setStatus,
   onChange: () => renderBoard()
 });
-
-const { setLayoutMode, sizeBoardSurface, packTidyGrid, displayPosition, clearTidySlots } = tidy;
 
 const {
   setupArchiveUi,
@@ -171,15 +151,11 @@ async function init() {
       point ? { x: point.x, y: point.y, avoidOverlap: true } : { avoidOverlap: true }
     );
   });
-  els.board?.classList.toggle('is-tidy', tidy.getLayoutMode() === 'tidy');
   setupBoardCamera();
   setupArchiveUi();
-  els.tidyBtn?.addEventListener('click', () => {
-    setLayoutMode(tidy.getLayoutMode() === 'tidy' ? 'scatter' : 'tidy');
-  });
   els.jumpNewest?.addEventListener('click', () => jumpToNewest());
   els.resetView?.addEventListener('click', () => {
-    resetCamera({ announce: true });
+    focusScatterCamera({ announce: true });
   });
   els.refresh?.addEventListener('click', () => {
     if (configured) pollFeed();
@@ -193,9 +169,7 @@ async function init() {
   document.addEventListener('paste', onPaste);
   setupLightbox();
   window.addEventListener('resize', () => {
-    // Tidy columns depend on viewport width, so the grid has to be recomputed.
-    if (tidy.getLayoutMode() === 'tidy') renderBoard();
-    else sizeBoardSurface();
+    sizeBoardSurface();
     applyCamera();
   });
 
@@ -232,13 +206,11 @@ async function init() {
     const drafts = posts.filter((p) => p.draft);
     posts = [...drafts, ...loadDemoPosts()];
     renderBoard();
-    maybeDefaultTidy();
     maybeFocusPendingPost();
     return;
   }
 
   await pollFeed();
-  maybeDefaultTidy();
   maybeFocusPendingPost();
   setInterval(() => {
     pollFeed().catch(() => {});
@@ -275,7 +247,9 @@ async function createDraftNote(seed = {}) {
 function focusDraft(id) {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
-      const el = els.board?.querySelector(`[data-post-id="${CSS.escape(id)}"] textarea`);
+      const article = els.board?.querySelector(`[data-post-id="${CSS.escape(id)}"]`);
+      if (article instanceof HTMLElement) centerElement(article);
+      const el = article instanceof HTMLElement ? article.querySelector('textarea') : null;
       if (el instanceof HTMLTextAreaElement) {
         el.focus({ preventScroll: true });
         el.setSelectionRange(el.value.length, el.value.length);
@@ -421,11 +395,15 @@ function buildFormBody(text, email, metadata = null) {
   return body;
 }
 
+function randomBoardCoordinate() {
+  return Number((0.08 + Math.random() * 0.84).toFixed(4));
+}
+
 function createPostMetadata(x, y, { avoidOverlap = false } = {}) {
   const hasX = Number.isFinite(Number(x));
   const hasY = Number.isFinite(Number(y));
-  let nextX = hasX ? clampCoordinate(x, 0.5) : Number((0.18 + Math.random() * 0.64).toFixed(4));
-  let nextY = hasY ? clampCoordinate(y, 0.5) : Number((0.18 + Math.random() * 0.64).toFixed(4));
+  let nextX = hasX ? clampCoordinate(x, 0.5) : randomBoardCoordinate();
+  let nextY = hasY ? clampCoordinate(y, 0.5) : randomBoardCoordinate();
 
   if (avoidOverlap) {
     const cleared = findClearPosition(nextX, nextY);
@@ -442,42 +420,45 @@ function createPostMetadata(x, y, { avoidOverlap = false } = {}) {
 }
 
 /**
- * Put a new note in the largest open gap, inside the 0.06–0.94 board.
+ * Keep a new note near where it was dropped, so notes added in one view form a
+ * cluster. A few local tries avoid a perfect stack. It does not search the
+ * rest of the board.
  * @param {number} x
  * @param {number} y
  * @param {string} [excludeId]
  */
 function findClearPosition(x, y, excludeId) {
   const occupied = partitionPosts()
-    .board.filter((p) => p.id !== excludeId)
-    .map((p) => positionFor(p.id, p));
-  const min = 0.06;
-  const max = 0.94;
-  const steps = 8;
-  /** @type {Array<{ x: number, y: number }>} */
-  const candidates = [{ x: clampCoordinate(x, 0.5), y: clampCoordinate(y, 0.5) }];
-  for (let col = 0; col <= steps; col++) {
-    for (let row = 0; row <= steps; row++) {
-      candidates.push({
-        x: min + ((max - min) * col) / steps,
-        y: min + ((max - min) * row) / steps
-      });
-    }
+    .board.filter((post) => post.id !== excludeId)
+    .map((post) => positionFor(post.id, post));
+  const clearance = CONFIG.noteClearance || 0.02;
+  const spread = CONFIG.clusterSpread || 0.06;
+  /** @type {{ x: number, y: number }} */
+  let choice = { x: clampCoordinate(x, 0.5), y: clampCoordinate(y, 0.5) };
+
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const reach = attempt === 0 ? spread : spread * 2;
+    const px = clampCoordinate(x + (Math.random() - 0.5) * reach, x);
+    const py = clampCoordinate(y + (Math.random() - 0.5) * reach, y);
+    choice = { x: px, y: py };
+    const clash = occupied.some((pos) => Math.hypot(pos.x - px, pos.y - py) < clearance);
+    if (!clash) break;
   }
 
-  let best = candidates[0];
-  let bestDist = -1;
-  for (const candidate of candidates) {
-    let nearest = Infinity;
-    for (const pos of occupied) {
-      nearest = Math.min(nearest, Math.hypot(pos.x - candidate.x, pos.y - candidate.y));
-    }
-    if (nearest > bestDist) {
-      bestDist = nearest;
-      best = candidate;
-    }
-  }
-  return { x: Number(best.x.toFixed(4)), y: Number(best.y.toFixed(4)) };
+  return { x: Number(choice.x.toFixed(4)), y: Number(choice.y.toFixed(4)) };
+}
+
+/**
+ * Open on the newest note, which is a real cluster, rather than
+ * the middle of the empty cork.
+ * @param {{ announce?: boolean }} [opts]
+ */
+function focusScatterCamera(opts = {}) {
+  resetCamera(opts);
+  const newest = partitionPosts().newestPublished;
+  if (!newest || !els.board) return;
+  const note = els.board.querySelector(`[data-post-id="${CSS.escape(newest.id)}"]`);
+  if (note instanceof HTMLElement) centerElement(note);
 }
 
 function assertFormBodyFits(body) {
@@ -501,15 +482,6 @@ async function pollFeed() {
   posts = mergeLocalWithRemote(posts, visibleRemote);
   renderBoard();
   if (activeDraftId) focusDraft(activeDraftId);
-}
-
-/** First visit on a busy board opens in Tidy. A stored Tidy or Scatter choice wins. */
-function maybeDefaultTidy() {
-  if (hasStoredLayoutChoice() || tidy.getLayoutMode() === 'tidy') return;
-  const published = posts.filter((post) => !post.draft && !post.pending).length;
-  if (published > TIDY_DEFAULT_MIN_NOTES) {
-    setLayoutMode('tidy', { persist: false, announce: false });
-  }
 }
 
 /** @param {string} id */
@@ -564,11 +536,23 @@ function attachmentSignature(post) {
 /** @param {Post} post */
 function noteSignature(post) {
   if (post.draft) {
-    return `${tidy.getLayoutMode()}|d|${post.pinning ? 1 : 0}|${attachmentSignature(post)}`;
+    return `d|${post.pinning ? 1 : 0}|${attachmentSignature(post)}`;
   }
-  return `${tidy.getLayoutMode()}|p|${post.pending ? 1 : 0}|${post.email}|${
-    post.text
-  }|${attachmentSignature(post)}|${reactionsApi.signature(post)}`;
+  return `p|${post.pending ? 1 : 0}|${post.email}|${post.text}|${attachmentSignature(
+    post
+  )}|${reactionsApi.signature(post)}`;
+}
+
+function sizeBoardSurface() {
+  const surface = getBoardSurface();
+  const board = els.board;
+  if (!board || !surface) return;
+  const scale = CONFIG.worldScale || 2.5;
+  const width = Math.max(board.clientWidth * scale, board.clientWidth);
+  const height = Math.max(board.clientHeight * scale, board.clientHeight);
+  surface.style.width = `${Math.round(width)}px`;
+  surface.style.height = `${Math.round(height)}px`;
+  surface.style.minHeight = `${Math.round(height)}px`;
 }
 
 function getBoardSurface() {
@@ -588,9 +572,8 @@ function renderBoard() {
   if (!surface) return;
 
   const { board, all, newestPublished } = partitionPosts();
-  if (tidy.getLayoutMode() !== 'tidy') clearTidySlots();
   sizeBoardSurface();
-  if (!boardCamera.isCameraReady()) resetCamera();
+  if (!boardCamera.isCameraReady()) focusScatterCamera();
   else applyCamera();
 
   if (els.empty) {
@@ -618,8 +601,6 @@ function renderBoard() {
     else surface.append(next);
   }
 
-  if (tidy.getLayoutMode() === 'tidy') packTidyGrid(board, surface);
-
   renderArchiveList(all);
   updateChromeActions(all.length, newestPublished);
 }
@@ -637,19 +618,14 @@ function flashElement(el) {
 }
 
 function styleNote(article, post) {
-  const position = displayPosition(post);
-  const angle =
-    tidy.getLayoutMode() === 'tidy' ? 0 : (parseInt(hashStr(`${post.id}:angle`), 36) % 7) - 3;
+  const position = positionFor(post.id, post);
+  const angle = (parseInt(hashStr(`${post.id}:angle`), 36) % 7) - 3;
   const colorIndex = parseInt(hashStr(`${post.id}:color`), 36) % NOTE_COLORS.length;
   article.dataset.postId = post.id;
   article.tabIndex = 0;
   const kind = post.draft ? 'Draft note' : 'Pinned note';
-  article.setAttribute(
-    'aria-label',
-    tidy.getLayoutMode() === 'tidy' ? `${kind}.` : `${kind}. Use the arrow keys to move it.`
-  );
-  if (tidy.getLayoutMode() === 'tidy') article.removeAttribute('aria-keyshortcuts');
-  else article.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight');
+  article.setAttribute('aria-label', `${kind}. Use the arrow keys to move it.`);
+  article.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight');
   article.style.left = `${position.x * 100}%`;
   article.style.top = `${position.y * 100}%`;
   article.style.setProperty('--tx', `${position.x * -100}%`);
@@ -661,7 +637,7 @@ function styleNote(article, post) {
 }
 
 function applyNotePosition(article, post) {
-  const position = displayPosition(post);
+  const position = positionFor(post.id, post);
   article.style.left = `${position.x * 100}%`;
   article.style.top = `${position.y * 100}%`;
   article.style.setProperty('--tx', `${position.x * -100}%`);
@@ -673,7 +649,7 @@ function attachNoteDragging(article) {
 
   article.addEventListener('pointerdown', (event) => {
     const post = livePost(article.dataset.postId || '');
-    if (!post || post.pinning || tidy.getLayoutMode() === 'tidy') return;
+    if (!post || post.pinning) return;
     if (event.button !== 0 || isInteractiveDragTarget(event.target)) return;
     const surface = article.parentElement;
     if (!surface) return;
@@ -752,11 +728,6 @@ function attachNoteKeyboardMovement(article) {
     if (!post || post.pinning) return;
     if (event.target !== article || !(event.key in deltas)) return;
     event.preventDefault();
-
-    if (tidy.getLayoutMode() === 'tidy') {
-      setStatus('The grid holds every note in place — switch off Tidy to rearrange');
-      return;
-    }
 
     const delta = deltas[event.key];
     const step = event.shiftKey ? 0.05 : 0.015;
