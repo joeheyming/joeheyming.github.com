@@ -1439,6 +1439,22 @@ const PAGES = [
     output: 'chess/chess-preview.png',
     title: 'Chess'
   },
+  // --- synced from apps-registry.json ---
+  {
+    url: `${BASE_URL}/emulator/lynx/`,
+    output: 'emulator/lynx/lynx-preview.png',
+    title: 'Lynx'
+  },
+  {
+    url: `${BASE_URL}/emulator/jaguar/`,
+    output: 'emulator/jaguar/jaguar-preview.png',
+    title: 'Jaguar'
+  },
+  {
+    url: `${BASE_URL}/emulator/virtualboy/`,
+    output: 'emulator/virtualboy/virtualboy-preview.png',
+    title: 'Virtual Boy'
+  }
 ];
 
 async function ensureDirectoryExists(filePath) {

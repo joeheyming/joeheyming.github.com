@@ -134,7 +134,7 @@
   </url>
   <url>
     <loc>https://joeheyming.github.io/emulator/</loc>
-    <lastmod>2026-11-21T00:00:00+00:00</lastmod>
+    <lastmod>2026-11-26T00:00:00+00:00</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
@@ -173,6 +173,18 @@
     <lastmod>2026-11-21T00:00:00+00:00</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://joeheyming.github.io/emulator/jaguar/</loc>
+    <lastmod>2026-11-29T00:00:00+00:00</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://joeheyming.github.io/emulator/lynx/</loc>
+    <lastmod>2026-11-29T00:00:00+00:00</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://joeheyming.github.io/emulator/n64/</loc>
@@ -245,6 +257,12 @@
     <lastmod>2026-11-21T00:00:00+00:00</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://joeheyming.github.io/emulator/virtualboy/</loc>
+    <lastmod>2026-11-29T00:00:00+00:00</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://joeheyming.github.io/farm/</loc>

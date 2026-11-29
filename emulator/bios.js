@@ -54,6 +54,7 @@
     if (cfg && Array.isArray(cfg.biosEntries) && cfg.biosEntries.length) return '.zip';
     const name = (cfg && cfg.biosFileName) || '';
     if (/\.bin$/i.test(name)) return '.bin';
+    if (/\.img$/i.test(name)) return '.img,.lnx,.bin';
     if (/\.zip$/i.test(name)) return '.zip,.7z';
     return '.bin,.zip,.7z';
   }

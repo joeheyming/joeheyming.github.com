@@ -807,6 +807,127 @@
       ]
     },
 
+    lynx: {
+      id: 'lynx',
+      title: 'Atari Lynx',
+      subtitle: 'Atari handheld',
+      emoji: '🐱',
+      logo: commonsPhoto('Atari-Lynx-I-Handheld.png'),
+      // EmulatorJS core: handy.
+      ejsCore: 'lynx',
+      fileAccept: '.lnx,.lyx,.zip,.7z',
+      fileExtsLabel: '.lnx',
+      seoDescription:
+        'Browser Atari Lynx emulator. Browse the Lynx collection on Internet Archive or load your own .lnx ROM. The boot image auto-loads once and stays on this device. Powered by EmulatorJS and Handy.',
+      // Purple bezel of the original Lynx, clear of Game Boy violet.
+      accentHex: '#6b21a8',
+      accentGoldHex: '#4c1d95',
+      // Flat per-game .lnx set, including the 512-byte boot image.
+      iaBaseUrl: 'https://archive.org/download/AtariLynxRomCollectionByGhostware',
+      iaThumbnailSystems: ['Atari - Lynx'],
+      iaDescriptionPrefix: 'Atari Lynx game',
+      iaFileExtensions: ['.lnx'],
+      iaPreferMetadata: true,
+      iaExcludeNames: ['[BIOS] Atari Lynx (USA, Europe)'],
+      biosRequired: true,
+      biosFileName: 'lynxboot.img',
+      biosStorageKey: 'lynx',
+      biosMinBytes: 512,
+      biosIaFileName: '%5BBIOS%5D%20Atari%20Lynx%20%28USA%2C%20Europe%29.lnx',
+      biosHelp:
+        'Boot image (lynxboot.img) auto-loads once from the Lynx collection, then stays in this browser.',
+      howto: [
+        'Wait until BIOS says ready.',
+        'Tap a game, then Play in browser, or load your own .lnx file.'
+      ],
+      romHelp:
+        'Bring your own .lnx dump, or browse the collection and choose Play in browser. If that is slow, use Download instead and load the saved file here.',
+      controls: [
+        { label: 'D-Pad', key: 'Arrow keys' },
+        { label: 'A button', key: 'Z' },
+        { label: 'B button', key: 'X' },
+        { label: 'Option 1', key: 'A' },
+        { label: 'Option 2', key: 'S' },
+        { label: 'Pause', key: 'Enter' },
+        { label: 'Save state', key: 'F5' },
+        { label: 'Load state', key: 'F9' }
+      ]
+    },
+
+    jaguar: {
+      id: 'jaguar',
+      title: 'Atari Jaguar',
+      subtitle: 'Atari 64-bit console',
+      emoji: '🐆',
+      logo: commonsPhoto('Atari-Jaguar-Console-Set.jpg'),
+      // EmulatorJS core: virtualjaguar. Compatibility is uneven.
+      ejsCore: 'jaguar',
+      fileAccept: '.j64,.jag,.zip,.7z',
+      fileExtsLabel: '.j64 / .zip',
+      seoDescription:
+        'Browser Atari Jaguar emulator. Browse the No-Intro Jaguar set on Internet Archive or load your own .j64 or .zip. Some games do not boot. Powered by EmulatorJS and Virtual Jaguar.',
+      // Dark red of the Jaguar case, kept off the NES and N64 reds.
+      accentHex: '#9f1239',
+      accentGoldHex: '#881337',
+      // Flat per-game .zip set, each a few megabytes.
+      iaBaseUrl: 'https://archive.org/download/atari-jaguar-no-intro_unzipped',
+      iaThumbnailSystems: ['Atari - Jaguar'],
+      iaDescriptionPrefix: 'Atari Jaguar game',
+      iaFileExtensions: ['.zip'],
+      iaPreferMetadata: true,
+      howto: ['Tap a game, then Play in browser, or load your own .j64 or .zip file.'],
+      romHelp:
+        'Bring your own .j64 or .zip, or browse the collection and choose Play in browser. Some Jaguar games still fail to boot in this core.',
+      controls: [
+        { label: 'D-Pad', key: 'Arrow keys' },
+        { label: 'A button', key: 'Z' },
+        { label: 'B button', key: 'X' },
+        { label: 'C button', key: 'C' },
+        { label: 'Option', key: 'V' },
+        { label: 'Pause', key: 'Enter' },
+        { label: 'Keypad', key: 'Number keys' },
+        { label: 'Save state', key: 'F5' },
+        { label: 'Load state', key: 'F9' }
+      ]
+    },
+
+    virtualboy: {
+      id: 'virtualboy',
+      title: 'Virtual Boy',
+      subtitle: 'Nintendo tabletop console',
+      emoji: '🔴',
+      logo: commonsPhoto('Virtual-Boy-Set.png'),
+      // EmulatorJS core: beetle_vb.
+      ejsCore: 'vb',
+      fileAccept: '.vb,.zip,.7z',
+      fileExtsLabel: '.vb',
+      seoDescription:
+        'Browser Virtual Boy emulator. Browse the Virtual Boy collection on Internet Archive or load your own .vb ROM; save states and gamepads stay on this device. Powered by EmulatorJS and beetle_vb.',
+      // Visor red, darker than the NES and N64 reds already on the hub.
+      accentHex: '#7f1d1d',
+      accentGoldHex: '#450a0a',
+      // Flat per-game .vb set. The whole library is a few dozen titles.
+      iaBaseUrl: 'https://archive.org/download/CentralArquivista-NintendoVirtualBoy',
+      iaThumbnailSystems: ['Nintendo - Virtual Boy'],
+      iaDescriptionPrefix: 'Virtual Boy game',
+      iaFileExtensions: ['.vb'],
+      iaPreferMetadata: true,
+      howto: ['Tap a game, then Play in browser, or load your own .vb file.'],
+      romHelp:
+        'Bring your own .vb dump, or browse the collection and choose Play in browser. If that is slow, use Download instead and load the saved file here.',
+      controls: [
+        { label: 'Left D-Pad', key: 'Arrow keys' },
+        { label: 'A button', key: 'Z' },
+        { label: 'B button', key: 'X' },
+        { label: 'L', key: 'Q' },
+        { label: 'R', key: 'E' },
+        { label: 'Select', key: 'V' },
+        { label: 'Start', key: 'Enter' },
+        { label: 'Save state', key: 'F5' },
+        { label: 'Load state', key: 'F9' }
+      ]
+    },
+
     flash: {
       id: 'flash',
       title: 'Flash',
