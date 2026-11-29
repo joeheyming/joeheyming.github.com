@@ -865,6 +865,14 @@ class RomBrowserElement extends HTMLElement {
         } catch (err) {
           if (!ia) throw err;
           console.warn('Games sheet unavailable; listing Internet Archive instead.', err);
+          this.allRoms = [];
+        }
+        // A console added after the sheet was filled has no rows. The
+        // Archive listing is the same library the sheet was dumped from.
+        if (ia && this.allRoms.length === 0) {
+          console.warn(
+            'Games sheet has no rows for this console; listing Internet Archive instead.'
+          );
           indexPromise = preloadIndexes();
           this.allRoms = await ia.fetchRomList();
         }
