@@ -586,7 +586,11 @@
       fileExtsLabel: '.sfc / .smc',
       accentHex: '#7c3aed',
       accentGoldHex: '#5b21b6',
-      iaBaseUrl: 'https://archive.org/download/snes-collection_202406',
+      // GoodSNES-style USA set, one zip per game. `snes-collection_202406`
+      // was removed from Internet Archive, so every old download URL 404s.
+      iaBaseUrl: 'https://archive.org/download/snesromsetcompleate',
+      iaFileExtensions: ['.zip'],
+      iaPreferMetadata: true,
       iaThumbnailSystems: ['Nintendo - Super Nintendo Entertainment System'],
       iaDescriptionPrefix: 'Classic SNES game',
       romHelp:

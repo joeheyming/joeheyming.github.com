@@ -79,6 +79,39 @@ describe('emulator findRomByQuery', () => {
     assert.equal(acquire.findRomByQuery(roms, ''), undefined);
     assert.equal(acquire.findRomByQuery(roms, 'missing'), undefined);
   });
+
+  it('matches a play-count title onto the verified GoodSNES dump', () => {
+    const dumps = [
+      {
+        name: 'Super Mario World (USA, Europe) (Virtual Console, Classic Mini, Switch Online)',
+        title: 'Super Mario World (USA, Europe) (Virtual Console, Classic Mini, Switch Online)',
+        fileExtension: '.zip'
+      },
+      {
+        name: 'Legend of Zelda, The - A Link to the Past (U) [!]',
+        title: 'Legend of Zelda, The - A Link to the Past (U) [!]',
+        fileExtension: '.zip'
+      },
+      {
+        name: 'Super Mario World (U) [!]',
+        title: 'Super Mario World (U) [!]',
+        fileExtension: '.zip'
+      }
+    ];
+    assert.equal(
+      acquire.findRomByQuery(dumps, 'Legend of Zelda, The - A Link to the Past'),
+      dumps[1]
+    );
+    assert.equal(acquire.findRomByQuery(dumps, 'Super Mario World'), dumps[2]);
+    assert.equal(
+      acquire.findRomByQuery(
+        dumps,
+        'Super Mario World (USA, Europe) (Virtual Console, Classic Mini, Switch Online)'
+      ),
+      dumps[0]
+    );
+    assert.equal(acquire.findRomByQuery(dumps, 'Zelda'), undefined);
+  });
 });
 
 describe('emulator thumbnailUrls', () => {
