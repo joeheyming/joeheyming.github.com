@@ -361,24 +361,91 @@
   }
 
   /**
+   * Title with GoodTools and region tags removed, so a play-count link
+   * recorded as "Legend of Zelda, The - A Link to the Past" still finds
+   * "Legend of Zelda, The - A Link to the Past (U) [!]".
+   * @param {string} name
+   * @returns {string}
+   */
+  function romIdentity(name) {
+    return String(name || '')
+      .toLowerCase()
+      .replace(/\s*\([^)]*\)/g, ' ')
+      .replace(/\s*\[[^\]]*\]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  /**
+   * Lower is better. A verified GoodTools dump beats a Virtual Console,
+   * arcade, or beta reissue of the same title.
+   * @param {string} name
+   * @returns {number[]}
+   */
+  function dumpRank(name) {
+    const lower = String(name || '').toLowerCase();
+    const reissue =
+      /\b(virtual console|switch online|classic mini|arcade|beta|proto|competition|reprint)\b/.test(
+        lower
+      );
+    const verified = /\[!\]/.test(lower);
+    const junk = reissue ? 2 : verified ? 0 : 1;
+    const region = /\(u\)|\(usa|\(ju\)/.test(lower) ? 0 : 1;
+    return [junk, region, lower.length];
+  }
+
+  /**
+   * @param {number[]} left
+   * @param {number[]} right
+   * @returns {number}
+   */
+  function compareDumpRank(left, right) {
+    for (let i = 0; i < left.length; i += 1) {
+      if (left[i] !== right[i]) return left[i] - right[i];
+    }
+    return 0;
+  }
+
+  /**
    * Match a deep-link `?rom=` query against an IA list entry by name, title,
-   * or name+extension.
+   * or name+extension. A title that only differs by GoodTools or region tags
+   * matches too, and the verified retail dump wins when several do.
    *
    * @param {Array<{ name: string, title: string, fileExtension?: string }>} roms
    * @param {string} wanted
    * @returns {object|undefined}
    */
   function findRomByQuery(roms, wanted) {
-    const lower = String(wanted || '')
+    const query = String(wanted || '')
       .trim()
       .toLowerCase();
-    if (!lower || !Array.isArray(roms)) return undefined;
-    return roms.find(
-      (r) =>
-        r.name.toLowerCase() === lower ||
-        r.title.toLowerCase() === lower ||
-        `${r.name}${r.fileExtension || ''}`.toLowerCase() === lower
-    );
+    if (!query || !Array.isArray(roms)) return undefined;
+    const exact = roms.find((rom) => {
+      const name = String(rom.name || '').toLowerCase();
+      const title = String(rom.title || '').toLowerCase();
+      const ext = String(rom.fileExtension || '').toLowerCase();
+      return name === query || title === query || (ext && name + ext === query);
+    });
+    if (exact) return exact;
+
+    const wantedKey = romIdentity(query);
+    if (!wantedKey) return undefined;
+    let best;
+    /** @type {number[] | undefined} */
+    let bestRank;
+    for (const rom of roms) {
+      const nameKey = romIdentity(rom.name);
+      const titleKey = romIdentity(rom.title);
+      const ext = String(rom.fileExtension || '').toLowerCase();
+      const fileKey = ext && query.endsWith(ext) ? romIdentity(query.slice(0, -ext.length)) : '';
+      if (wantedKey !== nameKey && wantedKey !== titleKey && fileKey !== nameKey) continue;
+      const rank = dumpRank(rom.name || rom.title || '');
+      if (!best || compareDumpRank(rank, bestRank) < 0) {
+        best = rom;
+        bestRank = rank;
+      }
+    }
+    return best;
   }
 
   /**
