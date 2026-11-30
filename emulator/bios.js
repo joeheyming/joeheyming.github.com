@@ -362,15 +362,18 @@
         try {
           let chosen = file;
           if (cfg.biosEntries) {
-            await ensureBiosBundle();
+            const bundle = await ensureBiosBundle();
             const bytes = new Uint8Array(await file.arrayBuffer());
-            if (!looksLikeBiosPayload(cfg, bytes)) {
-              statusBiosError('That zip needs dc/dc_boot.bin (2 MB) and dc/dc_flash.bin (128 KB).');
+            if (!bundle || !looksLikeBiosPayload(cfg, bytes)) {
+              statusBiosError(biosBundleRejectMessage(cfg, bytes));
               return;
             }
-            chosen = new File([bytes], file.name || cfg.biosFileName, {
-              type: file.type || 'application/zip'
-            });
+            const packed = await bundle.normalizeBiosZip(cfg, bytes);
+            if (!packed) {
+              statusBiosError(biosBundleRejectMessage(cfg, bytes));
+              return;
+            }
+            chosen = new File([packed], cfg.biosFileName, { type: 'application/zip' });
           }
           const normalized = normalizeBiosFile(chosen, cfg);
           await saveBiosToIdb(key, normalized);
@@ -396,6 +399,35 @@
     }
   }
 
+  function formatBiosNeed(cfg, path) {
+    const size = cfg && cfg.biosEntrySizes && cfg.biosEntrySizes[path];
+    if (size === 2097152) return `${path} (2 MB)`;
+    if (size === 131072) return `${path} (128 KB)`;
+    if (size) return `${path} (${size} bytes)`;
+    return path;
+  }
+
+  /** Why a manual BIOS zip was refused, including the names actually inside it. */
+  function biosBundleRejectMessage(cfg, bytes) {
+    const bundle = window.emulatorBiosBundle;
+    const entries = bundle && bytes ? bundle.zipEntries(bytes) : null;
+    const need = ((cfg && cfg.biosEntries) || [])
+      .map((path) => formatBiosNeed(cfg, path))
+      .join(' and ');
+    let found = '';
+    if (!entries) {
+      found = ' That file is not a zip archive.';
+    } else {
+      const names = entries
+        .map((entry) => entry.name)
+        .filter((name) => name && !name.endsWith('/'))
+        .slice(0, 8);
+      if (names.length) found = ` This zip has: ${names.join(', ')}.`;
+    }
+    const hint = cfg && cfg.biosManualHint ? ` ${cfg.biosManualHint}` : '';
+    return `That zip needs ${need}.${found}${hint}`;
+  }
+
   function statusBiosError(message) {
     const status = document.getElementById('biosStatus');
     if (!status) return;
@@ -417,6 +449,7 @@
     normalizeBiosFile,
     biosIaUrl,
     looksLikeBiosPayload,
+    biosBundleRejectMessage,
     biosBundleFiles,
     biosMimeType,
     biosFileAccept

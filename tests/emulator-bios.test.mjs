@@ -248,9 +248,63 @@ describe('emulator looksLikeBiosPayload', () => {
       { name: 'dc/dc_flash.bin', size: 131072 }
     ]);
     const missing = storeZipCentralDirectory([{ name: 'dc/dc_boot.bin', size: 2097152 }]);
+    const root = storeZipCentralDirectory([
+      { name: 'dc_boot.bin', size: 2097152 },
+      { name: 'dc_flash.bin', size: 131072 }
+    ]);
+    const alias = storeZipCentralDirectory([
+      { name: 'bios/dc_bios.bin', size: 2097152 },
+      { name: 'dc_flash.bin', size: 131072 }
+    ]);
+    const renamed = storeZipCentralDirectory([
+      { name: 'dreamcast boot.bin', size: 2097152 },
+      { name: 'dreamcast flash.bin', size: 131072 }
+    ]);
+    const aliasCfg = {
+      ...cfg,
+      biosEntryAliases: { 'dc/dc_boot.bin': ['dc_bios.bin'] },
+      biosManualHint: 'Name them dc_boot.bin and dc_flash.bin.'
+    };
     assert.equal(bios.looksLikeBiosPayload(cfg, good), true);
     assert.equal(bios.looksLikeBiosPayload(cfg, short), false);
     assert.equal(bios.looksLikeBiosPayload(cfg, missing), false);
+    assert.equal(bios.looksLikeBiosPayload(cfg, root), true);
+    assert.equal(bios.looksLikeBiosPayload(aliasCfg, alias), true);
+    assert.equal(bios.looksLikeBiosPayload(cfg, renamed), false);
+    assert.match(bios.biosBundleRejectMessage(aliasCfg, renamed), /dreamcast boot\.bin/);
+    assert.match(bios.biosBundleRejectMessage(aliasCfg, renamed), /dc\/dc_boot\.bin \(2 MB\)/);
+    assert.match(bios.biosBundleRejectMessage(aliasCfg, new Uint8Array(32)), /not a zip/);
+  });
+
+  it('repacks a root-level Dreamcast BIOS zip onto the paths Flycast opens', async () => {
+    const cfg = {
+      biosFileName: 'dc.zip',
+      biosEntries: ['dc/dc_boot.bin', 'dc/dc_flash.bin'],
+      biosEntrySizes: { 'dc/dc_boot.bin': 4, 'dc/dc_flash.bin': 2 },
+      biosEntryAliases: { 'dc/dc_boot.bin': ['dc_bios.bin'] }
+    };
+    const boot = new Uint8Array([9, 8, 7, 6]);
+    const flash = new Uint8Array([5, 4]);
+    const root = biosZip.packStoredZip([
+      { path: 'dc_bios.bin', bytes: boot },
+      { path: 'folder/dc_flash.bin', bytes: flash }
+    ]);
+    const packed = await biosZip.normalizeBiosZip(cfg, root);
+    assert.ok(packed);
+    assert.notEqual(packed, root);
+    assert.deepEqual(
+      Array.from(biosZip.zipEntries(packed), (entry) => entry.name),
+      ['dc/dc_boot.bin', 'dc/dc_flash.bin']
+    );
+    const bootAt = packed.findIndex((_, i) => boot.every((byte, j) => packed[i + j] === byte));
+    const flashAt = packed.findIndex((_, i) => flash.every((byte, j) => packed[i + j] === byte));
+    assert.ok(bootAt >= 0);
+    assert.ok(flashAt > bootAt);
+    const exact = biosZip.packStoredZip([
+      { path: 'dc/dc_boot.bin', bytes: boot },
+      { path: 'dc/dc_flash.bin', bytes: flash }
+    ]);
+    assert.equal(await biosZip.normalizeBiosZip(cfg, exact), exact);
   });
 
   it('enforces a size floor for .bin BIOS dumps', () => {

@@ -345,10 +345,16 @@
         'dc/dc_boot.bin': 2097152,
         'dc/dc_flash.bin': 131072
       },
+      // Some dumps name the 2 MB boot ROM dc_bios.bin. Flycast still opens dc_boot.bin.
+      biosEntryAliases: {
+        'dc/dc_boot.bin': ['dc_bios.bin']
+      },
+      biosManualHint:
+        'Name them dc_boot.bin and dc_flash.bin (dc_bios.bin counts as the boot file). They can sit at the top of the zip or inside a dc folder. The zip name does not matter.',
       biosHelp:
-        'BIOS auto-loads once from Internet Archive (dc_boot.bin and dc_flash.bin), then stays in this browser.',
+        'BIOS auto-loads once from Internet Archive (dc_boot.bin and dc_flash.bin), then stays in this browser. A manual zip just needs those two files inside it.',
       howto: [
-        'Wait until BIOS says ready.',
+        'Wait until BIOS says ready. To load it yourself, zip dc_boot.bin (2 MB) and dc_flash.bin (128 KB). The zip can have any name. Put the files at the top, or inside a dc folder. dc_bios.bin counts as the boot file.',
         'Browse the disc collection, download the .chd from Internet Archive, then Load local disc.',
         'Games are large, often 200–900 MB. A .gdi is a file list and will not boot on its own.',
         'Dreamcast needs WebGL2. The analog stick is the gamepad stick. Windows CE games such as Sega Rally 2 will not boot on this core.'
