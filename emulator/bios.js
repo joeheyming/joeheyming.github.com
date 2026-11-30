@@ -158,7 +158,17 @@
     });
   }
 
-  function updateBiosStatusUi(cfg) {
+  function biosCanAutoLoad(cfg) {
+    return !!(biosIaUrl(cfg) || biosBundleFiles(cfg));
+  }
+
+  function setLoadBiosVisible(visible) {
+    const loadBtn = document.getElementById('loadBiosBtn');
+    if (loadBtn) loadBtn.hidden = !visible;
+  }
+
+  function updateBiosStatusUi(cfg, opts) {
+    opts = opts || {};
     const status = document.getElementById('biosStatus');
     const clearBtn = document.getElementById('clearBiosBtn');
     const progress = document.getElementById('biosProgress');
@@ -168,10 +178,18 @@
       status.textContent = `BIOS ready (${activeBiosFile.name}) — saved in this browser for next time.`;
       status.dataset.ready = '1';
       if (clearBtn) clearBtn.hidden = false;
+      setLoadBiosVisible(false);
     } else {
-      status.textContent = `BIOS needed: load ${(cfg && cfg.biosFileName) || 'bios.bin'} once.`;
+      const name = (cfg && cfg.biosFileName) || 'bios.bin';
+      status.textContent =
+        opts.manual && biosCanAutoLoad(cfg)
+          ? 'BIOS cleared. Load a file, or reload this page to download it again.'
+          : `BIOS needed: load ${name} once.`;
       status.dataset.ready = '0';
       if (clearBtn) clearBtn.hidden = true;
+      // The load button is the fallback. Hide it while an automatic download
+      // can still succeed, including the moment before that download starts.
+      setLoadBiosVisible(!!opts.manual || !biosCanAutoLoad(cfg));
     }
   }
 
@@ -180,6 +198,7 @@
     const bar = document.getElementById('biosProgressBar');
     const label = document.getElementById('biosProgressLabel');
     const status = document.getElementById('biosStatus');
+    setLoadBiosVisible(false);
     if (!progress || !bar) return;
     progress.hidden = false;
     progress.dataset.indeterminate = total > 0 ? '0' : '1';
@@ -394,7 +413,7 @@
           console.warn('BIOS IndexedDB clear failed:', err);
         }
         activeBiosFile = null;
-        updateBiosStatusUi(cfg);
+        updateBiosStatusUi(cfg, { manual: true });
       });
     }
   }
@@ -430,6 +449,9 @@
 
   function statusBiosError(message) {
     const status = document.getElementById('biosStatus');
+    const progress = document.getElementById('biosProgress');
+    if (progress) progress.hidden = true;
+    setLoadBiosVisible(true);
     if (!status) return;
     status.textContent = message;
     status.dataset.ready = '0';

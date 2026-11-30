@@ -307,6 +307,42 @@ describe('emulator looksLikeBiosPayload', () => {
     assert.equal(await biosZip.normalizeBiosZip(cfg, exact), exact);
   });
 
+  it('shows the load button only when automatic BIOS download cannot finish', () => {
+    window.document.body.innerHTML = `
+      <p id="biosStatus"></p>
+      <button id="loadBiosBtn" hidden></button>
+      <button id="clearBiosBtn" hidden></button>
+      <div id="biosProgress" hidden></div>
+    `;
+    const auto = {
+      biosFileName: 'dc.zip',
+      biosIaBaseUrl: 'https://archive.org/download/dc_boot',
+      biosIaFiles: [{ remote: 'dc_boot.bin', path: 'dc/dc_boot.bin', size: 8 }]
+    };
+    const loadBtn = window.document.getElementById('loadBiosBtn');
+    bios.setActiveFile(null);
+    bios.updateBiosStatusUi(auto);
+    assert.equal(loadBtn.hidden, true);
+
+    bios.statusBiosError('Could not fetch dc.zip. Load it manually, then try again.');
+    assert.equal(loadBtn.hidden, false);
+    assert.equal(window.document.getElementById('biosProgress').hidden, true);
+
+    bios.setActiveFile(new window.File([new Uint8Array(8)], 'dc.zip'));
+    bios.updateBiosStatusUi(auto);
+    assert.equal(loadBtn.hidden, true);
+    assert.equal(window.document.getElementById('clearBiosBtn').hidden, false);
+
+    bios.setActiveFile(null);
+    bios.updateBiosStatusUi(auto, { manual: true });
+    assert.equal(loadBtn.hidden, false);
+    assert.match(window.document.getElementById('biosStatus').textContent, /BIOS cleared/);
+
+    bios.updateBiosStatusUi({ biosFileName: 'custom.bin' });
+    assert.equal(loadBtn.hidden, false);
+    bios.setActiveFile(null);
+  });
+
   it('enforces a size floor for .bin BIOS dumps', () => {
     const cfg = { biosFileName: 'scph5501.bin', biosMinBytes: 512 * 1024 };
     assert.equal(bios.looksLikeBiosPayload(cfg, new Uint8Array(100)), false);

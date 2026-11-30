@@ -338,5 +338,20 @@ test('arrows move focus and a select only opens from space', async () => {
   assert.equal(window.heymingRemote.focusIfIdle(search), false);
   assert.equal(window.document.activeElement, outside);
 
+  host.remove();
+  dialog.remove();
+  const game = window.document.createElement('div');
+  game.id = 'game';
+  game.tabIndex = -1;
+  const loadState = window.document.createElement('button');
+  loadState.textContent = 'Load State';
+  game.appendChild(loadState);
+  window.document.body.appendChild(game);
+  box(loadState, 10, 900, 40, 40);
+  loadState.focus();
+  const gameArrow = key(window, loadState, 'ArrowLeft');
+  assert.equal(gameArrow.defaultPrevented, false);
+  assert.equal(window.document.activeElement, loadState);
+
   dom.window.close();
 });

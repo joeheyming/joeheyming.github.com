@@ -594,6 +594,11 @@ img.brand-logo {
   cursor: wait;
 }
 
+/* .btn sets display:flex, which would override the hidden attribute. */
+.bios-actions .btn[hidden] {
+  display: none;
+}
+
 .bios-actions .btn {
   flex: 1 1 auto;
 }
@@ -639,21 +644,23 @@ img.brand-logo {
   text-align: left;
 }
 
+/* The play chrome sits on the black game area in every theme, so its
+   colours are fixed rather than taken from the light/dark page tokens. */
 #emu-play-chrome {
   position: fixed;
-  left: 12px;
-  bottom: 12px;
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 40;
+  box-sizing: border-box;
+  height: var(--emu-chrome-height);
+  padding: 0 12px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   align-items: center;
-  width: min(560px, calc(100vw - 24px));
-  pointer-events: none;
-}
-
-#emu-play-chrome > * {
-  pointer-events: auto;
+  background: #0b0b0e;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 #emu-play-chrome[hidden] {
@@ -665,24 +672,130 @@ img.brand-logo {
 }
 
 .emu-chrome-btn {
-  background: rgba(20, 20, 24, 0.72);
-  border: 1px solid var(--border);
-  color: var(--text);
-  padding: 8px 12px;
+  flex: 0 0 auto;
+  background: #1d1d23;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #f4f4f5;
+  padding: 7px 12px;
   font-size: 12px;
+  font-weight: 600;
   border-radius: 6px;
   cursor: pointer;
   font-family: inherit;
 }
 
 .emu-chrome-btn:hover {
-  filter: brightness(1.1);
+  background: #2a2a32;
+}
+
+.emu-chrome-btn:focus-visible {
+  outline: 2px solid var(--accent-bright, #fff);
+  outline-offset: 2px;
 }
 
 .emu-chrome-note {
+  min-width: 0;
   font-size: 11px;
-  color: var(--text-dim);
+  color: #a1a1aa;
   line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 560px) {
+  .emu-chrome-note {
+    display: none;
+  }
+}
+
+/* Keys chip sits in the top-right cluster, immediately left of Chat.
+   The list drops down from the chip, clear of the game and the play bar. */
+.share-overlay .emu-keys {
+  position: relative;
+  height: 2.5rem;
+}
+
+.emu-keys__chip {
+  appearance: none;
+  height: 100%;
+  padding: 0 14px;
+  border: 2px solid var(--success, #188038);
+  border-radius: 999px;
+  background: var(--surface-2, #f0eee8);
+  color: var(--success, #188038);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.emu-keys__chip[aria-expanded='true'] {
+  background: var(--success-soft, #e6f4ea);
+  border-color: var(--success, #188038);
+  color: var(--success, #188038);
+}
+
+.emu-keys__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 240px;
+  max-height: min(70vh, calc(100vh - 80px));
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: rgba(11, 11, 14, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  color: #f4f4f5;
+}
+
+.emu-keys__panel[hidden] {
+  display: none;
+}
+
+.emu-keys__title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a1a1aa;
+}
+
+.emu-keys__panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.emu-keys__panel li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.emu-keys__panel li + li {
+  margin-top: 4px;
+}
+
+.emu-keys__panel li span {
+  color: #d4d4d8;
+}
+
+.emu-keys__panel kbd {
+  flex: 0 0 auto;
+  background: #1d1d23;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #f4f4f5;
+}
+
+/* The cluster is chat + share + the related-projects button. Keys adds one more chip. */
+html:has(#emu-key-help) #emu-header.app-header .app-breadcrumbs {
+  padding-right: 364px;
 }
 
 .howto {
@@ -833,6 +946,26 @@ kbd {
   display: block;
   /* Clear the fixed breadcrumb bar. TV hides that bar. */
   top: 58px;
+}
+
+:root {
+  --emu-chrome-height: 48px;
+}
+
+#game-container.visible.has-play-chrome {
+  bottom: var(--emu-chrome-height);
+}
+
+/* EmulatorJS draws analog zones with nipplejs in solid red. Match its own
+   translucent face buttons instead, on every console's pad. */
+#game .nipple .back {
+  background: rgba(255, 255, 255, 0.15) !important;
+  border: 1px solid #ccc;
+  box-sizing: border-box;
+}
+
+#game .nipple .front {
+  background: rgba(255, 255, 255, 0.55) !important;
 }
 
 @media (max-width: 768px) {

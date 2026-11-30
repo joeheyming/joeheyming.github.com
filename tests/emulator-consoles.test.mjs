@@ -68,6 +68,36 @@ describe('emulator console registry', () => {
     }
   });
 
+  it('lists only keys EmulatorJS binds by default (EJS_defaultControls)', () => {
+    // EmulatorJS's single default keyboard map, plus the shell's F5/F9 hotkeys.
+    const bound = new Set([
+      ...'X S V Z A Q E R H F G T L J K I'.split(' '),
+      'Enter',
+      'Tab',
+      'F5',
+      'F9',
+      'Arrow keys'
+    ]);
+    const keyName = /^([A-Z]|Enter|Tab|F\d|Arrow keys)$/;
+    for (const cfg of Object.values(consoles)) {
+      if (cfg.player === 'ruffle') continue;
+      for (const row of cfg.controls) {
+        const keys = row.key.split(/\s*\/\s*/);
+        // Prose such as "Gamepad" or "Mouse or touch" is not a key binding.
+        if (!keys.every((key) => keyName.test(key))) continue;
+        for (const key of keys) {
+          assert.ok(bound.has(key), `${cfg.id}: "${row.label}" lists unbound key ${key}`);
+        }
+      }
+    }
+    const dc = Object.fromEntries(consoles.dreamcast.controls.map((r) => [r.label, r.key]));
+    assert.equal(dc['A button'], 'X');
+    assert.equal(dc['L / R triggers'], 'Tab / R');
+    const ps1 = Object.fromEntries(consoles.ps1.controls.map((r) => [r.label, r.key]));
+    assert.equal(ps1['△ Triangle'], 'A');
+    assert.equal(ps1['L2 / R2'], 'Tab / R');
+  });
+
   it('pairs biosRequired with a filename and storage key', () => {
     for (const cfg of Object.values(consoles)) {
       if (!cfg.biosRequired) continue;

@@ -213,4 +213,63 @@ describe('emulator save location', () => {
     assert.equal(playing.defaultPrevented, true);
     assert.equal(emu.gameManager.saves, 1);
   });
+
+  it('toggles fast forward on Space and gives the game its keys back', () => {
+    const dom = boot();
+    const api = dom.window.emulatorEjsMount;
+    const { window } = dom;
+    const calls = [];
+    window.EJS_emulator = {
+      started: true,
+      isFastForward: false,
+      gameManager: {
+        toggleFastForward(value) {
+          calls.push(value);
+        }
+      }
+    };
+    window.document.body.innerHTML =
+      '<div id="game" tabindex="-1"><button type="button" class="ejs_menu_button">Load</button><input id="chat"></div>';
+    const game = window.document.getElementById('game');
+    const button = game.querySelector('button');
+    const input = window.document.getElementById('chat');
+    api.installGameKeys();
+
+    button.focus();
+    button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    assert.equal(window.document.activeElement, game);
+
+    const down = new window.KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      bubbles: true,
+      cancelable: true
+    });
+    game.dispatchEvent(down);
+    assert.equal(down.defaultPrevented, true);
+    assert.equal(window.EJS_emulator.isFastForward, true);
+    assert.deepEqual(calls, [1]);
+
+    game.dispatchEvent(
+      new window.KeyboardEvent('keydown', {
+        key: ' ',
+        code: 'Space',
+        bubbles: true,
+        cancelable: true
+      })
+    );
+    assert.equal(window.EJS_emulator.isFastForward, false);
+    assert.deepEqual(calls, [1, 0]);
+
+    input.focus();
+    const typed = new window.KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      bubbles: true,
+      cancelable: true
+    });
+    input.dispatchEvent(typed);
+    assert.equal(typed.defaultPrevented, false);
+    assert.equal(window.EJS_emulator.isFastForward, false);
+  });
 });

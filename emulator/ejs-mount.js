@@ -177,6 +177,8 @@
     window.EJS_color =
       getComputedStyle(document.documentElement).getPropertyValue('--accent-bright').trim() ||
       cfg.accentHex;
+    // 1 means "use EmulatorJS's built-in key map". Fast forward has no key
+    // there; Space is handled here, as a toggle, once the game has started.
     window.EJS_defaultControls = 1;
     // EmulatorJS defaults save states to "Download". That writes a file the
     // load button then has to re-import, and the import path does not restore
@@ -200,8 +202,16 @@
     // as a Mac), a phone on "desktop site", or an emulated phone view misses
     // that sniff and gets no buttons. Turn the pad on whenever the primary
     // pointer is a finger; touch laptops keep their mouse-first default.
+    // PlayStation, Dreamcast, and Neo Geo have no EmulatorJS layout either.
+    // They fall back to a SNES pad: Y/X/B/A, no shoulders, no stick.
     if (isPsp(cfg)) {
       window.EJS_VirtualGamepadSettings = pspTouchControls();
+    } else if (cfg.ejsCore === 'psx') {
+      window.EJS_VirtualGamepadSettings = psxTouchControls();
+    } else if (cfg.ejsCore === 'flycast') {
+      window.EJS_VirtualGamepadSettings = dreamcastTouchControls();
+    } else if (cfg.ejsCore === 'arcade') {
+      window.EJS_VirtualGamepadSettings = neogeoTouchControls();
     } else if (isSixButtonSega(cfg)) {
       window.EJS_VirtualGamepadSettings = segaTouchControls(cfg.ejsCore);
     } else {
@@ -622,6 +632,7 @@
         return;
       }
       if (emu.started) keepSavesInBrowser(emu);
+      installGameKeys();
       emu.on('start', function () {
         keepSavesInBrowser(emu);
         keepTouchPadVisible(emu);
@@ -651,6 +662,78 @@
   function primaryPointerIsTouch() {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
     return window.matchMedia('(pointer: coarse)').matches;
+  }
+
+  /**
+   * Space toggles fast forward. EmulatorJS button 27 is a hold with no
+   * default key, so a tap never sticks.
+   * @param {object} emu
+   * @returns {boolean | null} the new state, or null when the core is not up
+   */
+  function toggleFastForward(emu) {
+    if (
+      !emu ||
+      !emu.started ||
+      !emu.gameManager ||
+      typeof emu.gameManager.toggleFastForward !== 'function'
+    ) {
+      return null;
+    }
+    const next = !emu.isFastForward;
+    emu.isFastForward = next;
+    emu.gameManager.toggleFastForward(next ? 1 : 0);
+    return next;
+  }
+
+  /**
+   * @param {KeyboardEvent} event
+   * @returns {boolean}
+   */
+  function onGameSpace(event) {
+    if (event.key !== ' ' && event.code !== 'Space') return false;
+    const game = document.getElementById('game');
+    const target = event.target;
+    if (!game || !target || typeof game.contains !== 'function' || !game.contains(target)) {
+      return false;
+    }
+    const tag = target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+      return false;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.type !== 'keydown' || event.repeat) return true;
+    toggleFastForward(window.EJS_emulator);
+    return true;
+  }
+
+  /**
+   * A toolbar button takes focus when clicked, and the page then spends
+   * arrow keys on focus order. Hand focus back to the game surface.
+   * @param {MouseEvent} event
+   * @returns {boolean}
+   */
+  function restoreGameFocus(event) {
+    const game = document.getElementById('game');
+    const target = event.target;
+    const button = target && target.closest && target.closest('.ejs_menu_button');
+    if (!game || !button || !game.contains(button)) return false;
+    try {
+      game.focus({ preventScroll: true });
+    } catch (err) {
+      game.focus();
+    }
+    return document.activeElement === game;
+  }
+
+  let gameKeysInstalled = false;
+
+  function installGameKeys() {
+    if (gameKeysInstalled) return;
+    gameKeysInstalled = true;
+    window.addEventListener('keydown', onGameSpace, true);
+    window.addEventListener('keyup', onGameSpace, true);
+    document.addEventListener('click', restoreGameFocus);
   }
 
   /**
@@ -794,6 +877,192 @@
         input_value: 3
       }
     ];
+  }
+
+  /**
+   * PlayStation pad for pcsx_rearmed. Same face-button indexes as PSP, plus
+   * L2/R2 (12/13). No stick: the core's default controller is the digital
+   * pad, which ignores analog input.
+   * @returns {object[]}
+   */
+  function psxTouchControls() {
+    const pad = pspTouchControls().filter((control) => control.id !== 'stick');
+    const dpad = pad.find((control) => control.id === 'dpad');
+    if (dpad) dpad.top = '50%';
+    for (const control of pad) {
+      if (control.id === 'l') control.text = 'L1';
+      if (control.id === 'r') control.text = 'R1';
+    }
+    pad.push(
+      {
+        type: 'button',
+        text: 'L2',
+        id: 'l2',
+        location: 'left',
+        left: 3,
+        top: -135,
+        bold: true,
+        block: true,
+        input_value: 12
+      },
+      {
+        type: 'button',
+        text: 'R2',
+        id: 'r2',
+        location: 'right',
+        right: 3,
+        top: -135,
+        bold: true,
+        block: true,
+        input_value: 13
+      }
+    );
+    return pad;
+  }
+
+  /**
+   * Dreamcast pad for Flycast. Flycast maps RetroPad B/A/Y/X to Dreamcast
+   * A/B/X/Y and L2/R2 to the triggers; RetroPad L/R are C/Z, which the
+   * standard controller lacks. No Select button on this controller.
+   * @returns {object[]}
+   */
+  function dreamcastTouchControls() {
+    return [
+      {
+        type: 'button',
+        text: 'Y',
+        id: 'y',
+        location: 'right',
+        left: 40,
+        top: 0,
+        bold: true,
+        input_value: 9
+      },
+      {
+        type: 'button',
+        text: 'B',
+        id: 'b',
+        location: 'right',
+        left: 81,
+        top: 40,
+        bold: true,
+        input_value: 8
+      },
+      {
+        type: 'button',
+        text: 'A',
+        id: 'a',
+        location: 'right',
+        left: 40,
+        top: 80,
+        bold: true,
+        input_value: 0
+      },
+      {
+        type: 'button',
+        text: 'X',
+        id: 'x',
+        location: 'right',
+        left: 0,
+        top: 40,
+        bold: true,
+        input_value: 1
+      },
+      {
+        type: 'zone',
+        id: 'stick',
+        location: 'left',
+        left: '50%',
+        top: '100%',
+        joystickInput: true,
+        inputValues: [16, 17, 18, 19]
+      },
+      {
+        type: 'dpad',
+        id: 'dpad',
+        location: 'left',
+        left: '50%',
+        top: '0%',
+        joystickInput: false,
+        inputValues: [4, 5, 6, 7]
+      },
+      {
+        type: 'button',
+        text: 'L',
+        id: 'lt',
+        location: 'left',
+        left: 3,
+        top: -90,
+        bold: true,
+        block: true,
+        input_value: 12
+      },
+      {
+        type: 'button',
+        text: 'R',
+        id: 'rt',
+        location: 'right',
+        right: 3,
+        top: -90,
+        bold: true,
+        block: true,
+        input_value: 13
+      },
+      {
+        type: 'button',
+        text: 'Start',
+        id: 'start',
+        location: 'center',
+        left: 30,
+        fontSize: 15,
+        block: true,
+        input_value: 3
+      }
+    ];
+  }
+
+  /**
+   * Neo Geo pad for FBNeo: A/B/C/D are RetroPad B/A/Y/X, Coin is Select.
+   * @returns {object[]}
+   */
+  function neogeoTouchControls() {
+    const face = [
+      { text: 'D', id: 'd', left: 40, top: 0, input_value: 9 },
+      { text: 'C', id: 'c', left: 0, top: 40, input_value: 1 },
+      { text: 'B', id: 'b', left: 81, top: 40, input_value: 8 },
+      { text: 'A', id: 'a', left: 40, top: 80, input_value: 0 }
+    ].map((button) => Object.assign({ type: 'button', location: 'right', bold: true }, button));
+    return face.concat([
+      {
+        type: 'dpad',
+        id: 'dpad',
+        location: 'left',
+        left: '50%',
+        top: '50%',
+        joystickInput: false,
+        inputValues: [4, 5, 6, 7]
+      },
+      {
+        type: 'button',
+        text: 'Coin',
+        id: 'coin',
+        location: 'center',
+        left: -5,
+        fontSize: 15,
+        block: true,
+        input_value: 2
+      },
+      {
+        type: 'button',
+        text: 'Start',
+        id: 'start',
+        location: 'center',
+        left: 60,
+        fontSize: 15,
+        block: true,
+        input_value: 3
+      }
+    ]);
   }
 
   /**
@@ -1306,6 +1575,10 @@
     packGamepadSlots,
     keepSavesInBrowser,
     keepTouchPadVisible,
+    toggleFastForward,
+    onGameSpace,
+    restoreGameFocus,
+    installGameKeys,
     patchLegacyGetState,
     persistQuickStates,
     saveQuickState,
@@ -1314,6 +1587,9 @@
     installNdsStylus,
     installPspTouch,
     installPspDragAim,
-    pspTouchControls
+    pspTouchControls,
+    psxTouchControls,
+    dreamcastTouchControls,
+    neogeoTouchControls
   };
 })();
