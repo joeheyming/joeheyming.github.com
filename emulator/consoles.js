@@ -359,7 +359,7 @@
         'Wait until BIOS says ready. To load it yourself, zip dc_boot.bin (2 MB) and dc_flash.bin (128 KB). The zip can have any name. Put the files at the top, or inside a dc folder. dc_bios.bin counts as the boot file.',
         'Browse the disc collection, download the .chd from Internet Archive, then Load local disc.',
         'Games are large, often 200–900 MB. A .gdi is a file list and will not boot on its own.',
-        'Dreamcast needs WebGL2. The analog stick is the gamepad stick. Windows CE games such as Sega Rally 2 will not boot on this core.'
+        'Dreamcast needs WebGL2. Arrow keys or a trackpad slide move the analog stick. Windows CE games such as Sega Rally 2 will not boot on this core.'
       ],
       romHelp:
         'Discs are never streamed into the page. Download a .chd from Internet Archive, then load it here. BIOS auto-loads once. This core does not run Windows CE games.',
@@ -371,7 +371,7 @@
         { label: 'X button', key: 'S' },
         { label: 'Y button', key: 'A' },
         { label: 'L / R triggers', key: 'Tab / R' },
-        { label: 'Analog stick', key: 'Gamepad' },
+        { label: 'Analog stick', key: 'Arrow keys / Trackpad' },
         { label: 'Start', key: 'Enter' },
         { label: 'Save state', key: 'F5' },
         { label: 'Load state', key: 'F9' }
@@ -639,12 +639,12 @@
       howto: [
         'Tap a game, then Play in browser.',
         'If it hangs, tap Download instead, wait for the file, then Load saved ROM.',
-        'A gamepad helps. Keyboard still works for menus.'
+        'Arrow keys move the analog stick. Click and drag on the picture does too.'
       ],
       romHelp:
         'These games are big (often 8–64 MB). If Play in browser times out, use Download instead, then Load saved ROM.',
       controls: [
-        { label: 'Analog stick', key: 'Arrow keys' },
+        { label: 'Analog stick', key: 'Arrow keys / Click and drag' },
         { label: 'A / B', key: 'X / S' },
         { label: 'C buttons', key: 'I / J / K / L' },
         { label: 'L / R', key: 'Q / E' },
@@ -708,6 +708,7 @@
         { label: '△ Triangle', key: 'A' },
         { label: 'L1 / R1', key: 'Q / E' },
         { label: 'L2 / R2', key: 'Tab / R' },
+        { label: 'Analog stick', key: 'Arrow keys' },
         { label: 'Select', key: 'V' },
         { label: 'Start', key: 'Enter' },
         { label: 'Save state', key: 'F5' },
@@ -758,7 +759,7 @@
         'Tap a game, then Play in browser. Games up to 64 MB load in the page; a 30 MB game takes about a minute.',
         'Bigger games show Download from Internet Archive. Save the .cso, then load it here.',
         'PSP needs threads: use desktop Chrome, Edge, or Firefox. It will not start on a plain localhost server.',
-        'A touchscreen gets on-screen buttons and an analog stick. Dragging on the game screen also pushes the stick, which is how you aim a slingshot; a quick tap presses ×. A gamepad works too.'
+        'Arrow keys move the analog stick. On a touchscreen, dragging on the game screen does too, and a quick tap presses ×. A gamepad works too.'
       ],
       romHelp:
         'Play in browser works for games up to 64 MB and can take a minute or more. Bigger games download from Internet Archive; load the saved .cso here. Lighter 2D and early 3D games run best.',
@@ -770,7 +771,7 @@
         { label: '□ Square', key: 'S' },
         { label: '△ Triangle', key: 'A' },
         { label: 'L / R', key: 'Q / E' },
-        { label: 'Analog', key: 'On-screen stick, gamepad, or drag on the screen' },
+        { label: 'Analog', key: 'Arrow keys / Drag' },
         { label: 'Tap screen', key: 'Presses ×' },
         { label: 'Select', key: 'V' },
         { label: 'Start', key: 'Enter' },

@@ -204,6 +204,14 @@
     // pointer is a finger; touch laptops keep their mouse-first default.
     // PlayStation, Dreamcast, and Neo Geo have no EmulatorJS layout either.
     // They fall back to a SNES pad: Y/X/B/A, no shoulders, no stick.
+    trackpadStickWanted = cfg.ejsCore === 'flycast';
+    mouseStickWanted = cfg.ejsCore === 'n64';
+    // Left stick is how you walk on these. N64's D-pad is not that stick, so
+    // the arrows replace it. The others still use the D-pad for plenty of
+    // games, so the arrows push the stick and the D-pad together.
+    arrowStickWanted =
+      cfg.ejsCore === 'n64' || cfg.ejsCore === 'flycast' || cfg.ejsCore === 'psx' || isPsp(cfg);
+    arrowStickReplacesDpad = cfg.ejsCore === 'n64';
     if (isPsp(cfg)) {
       window.EJS_VirtualGamepadSettings = pspTouchControls();
     } else if (cfg.ejsCore === 'psx') {
@@ -584,14 +592,25 @@
    * @param {KeyboardEvent} event
    * @returns {boolean} true when this handler claimed the key
    */
+  function gameIsOnScreen() {
+    const box = document.getElementById('game-container');
+    return !!(box && box.classList.contains('visible'));
+  }
+
   function onSaveHotkey(event) {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
-      if (event.repeat && (event.key === 'F5' || event.code === 'F5')) event.preventDefault();
-      return false;
-    }
-    const save = event.key === 'F5' || event.code === 'F5';
-    const load = event.key === 'F9' || event.code === 'F9';
+    if (event.ctrlKey || event.metaKey || event.altKey) return false;
+    const save = event.key === 'F5' || event.code === 'F5' || event.keyCode === 116;
+    const load = event.key === 'F9' || event.code === 'F9' || event.keyCode === 120;
     if (!save && !load) return false;
+    const emu = window.EJS_emulator;
+    const coreUp = !!(emu && emu.started);
+    // F5 is the browser's reload key. Once the game screen is up, that
+    // reload throws the running game away, so claim the key before any
+    // other check. The boot card still lets F5 refresh the page.
+    if (!gameIsOnScreen() && !coreUp) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat || event.type !== 'keydown' || !coreUp) return true;
     const target = event.target;
     const tag = target && target.tagName;
     if (
@@ -600,13 +619,8 @@
       tag === 'SELECT' ||
       (target && target.isContentEditable)
     ) {
-      return false;
+      return true;
     }
-    const emu = window.EJS_emulator;
-    if (!emu || !emu.started) return false;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.type !== 'keydown') return true;
     if (save) saveQuickState();
     else loadQuickState();
     return true;
@@ -633,9 +647,15 @@
       }
       if (emu.started) keepSavesInBrowser(emu);
       installGameKeys();
+      installTrackpadStick();
+      installMouseStickDrag();
+      installArrowStick();
       emu.on('start', function () {
         keepSavesInBrowser(emu);
         keepTouchPadVisible(emu);
+        installTrackpadStick();
+        installMouseStickDrag();
+        installArrowStick();
         if (!pendingResume) return;
         pendingResume = false;
         loadQuickState();
@@ -727,6 +747,220 @@
   }
 
   let gameKeysInstalled = false;
+  let trackpadStickWanted = false;
+  let mouseStickWanted = false;
+  let arrowStickWanted = false;
+  let arrowStickReplacesDpad = false;
+
+  /** Pixels of trackpad travel that push the Dreamcast stick all the way. */
+  const TRACKPAD_STICK_FULL = 24;
+
+  /**
+   * Turn a trackpad slide into the left-stick axes EmulatorJS already
+   * understands. 16/17 are right/left, 18/19 are down/up, each 0…32767.
+   * @param {number} dx
+   * @param {number} dy
+   * @returns {{ 16: number, 17: number, 18: number, 19: number }}
+   */
+  function trackpadAxes(dx, dy) {
+    const mag = (delta) => {
+      if (!delta) return 0;
+      const scaled = Math.round((delta / TRACKPAD_STICK_FULL) * 0x7fff);
+      return Math.max(-0x7fff, Math.min(0x7fff, scaled));
+    };
+    const split = (delta, positive, negative) => {
+      const value = mag(delta);
+      return {
+        [positive]: value > 0 ? value : 0,
+        [negative]: value < 0 ? -value : 0
+      };
+    };
+    return Object.assign(split(dx, 16, 17), split(dy, 18, 19));
+  }
+
+  /**
+   * @param {object} emu
+   * @param {number} dx
+   * @param {number} dy
+   * @returns {ReturnType<typeof trackpadAxes> | null}
+   */
+  function applyTrackpadStick(emu, dx, dy) {
+    const gm = emu && emu.gameManager;
+    if (!gm || typeof gm.simulateInput !== 'function') return null;
+    const axes = trackpadAxes(dx, dy);
+    for (const index of [16, 17, 18, 19]) gm.simulateInput(0, index, axes[index]);
+    return axes;
+  }
+
+  /**
+   * Flycast reads the controller stick from the analog axes, not the mouse.
+   * A laptop trackpad arrives as mouse movement, so a slide over the game
+   * pushes the stick and it springs back when the finger lifts.
+   */
+  function installTrackpadStick() {
+    if (!trackpadStickWanted || installTrackpadStick.installed) return;
+    const game = document.getElementById('game');
+    if (!game) return;
+    installTrackpadStick.installed = true;
+    let release = 0;
+    const push = (dx, dy) => applyTrackpadStick(window.EJS_emulator, dx, dy);
+    game.addEventListener('pointermove', (event) => {
+      if (event.pointerType && event.pointerType !== 'mouse') return;
+      const target = event.target;
+      if (target && target.closest && target.closest('.ejs_menu_bar, .ejs_menu_button')) return;
+      if (!event.movementX && !event.movementY) return;
+      push(event.movementX, event.movementY);
+      window.clearTimeout(release);
+      release = window.setTimeout(() => push(0, 0), 90);
+    });
+    game.addEventListener('pointerleave', () => {
+      window.clearTimeout(release);
+      push(0, 0);
+    });
+  }
+
+  /** Drag this far from the click to push the N64 stick all the way. */
+  const MOUSE_STICK_RADIUS = 50;
+
+  /**
+   * The on-screen N64 stick is a touch target. A mouse click on the picture,
+   * then a drag, pushes that same stick. Face buttons and the stick itself
+   * keep their own presses. Releasing the button recenters it.
+   */
+  function installMouseStickDrag() {
+    if (!mouseStickWanted || installMouseStickDrag.installed) return;
+    const game = document.getElementById('game');
+    if (!game) return;
+    installMouseStickDrag.installed = true;
+    let activeId = null;
+    let startX = 0;
+    let startY = 0;
+
+    function onPicture(target) {
+      if (!target || typeof target.closest !== 'function' || !game.contains(target)) return false;
+      if (target.closest('.ejs_menu_bar, .ejs_menu_button, .ejs_virtualGamepad_button')) {
+        return false;
+      }
+      return true;
+    }
+
+    function push(dx, dy) {
+      applyTrackpadStick(
+        window.EJS_emulator,
+        (dx / MOUSE_STICK_RADIUS) * TRACKPAD_STICK_FULL,
+        (dy / MOUSE_STICK_RADIUS) * TRACKPAD_STICK_FULL
+      );
+    }
+
+    game.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (activeId !== null) return;
+        if (event.pointerType && event.pointerType !== 'mouse') return;
+        if (event.button !== 0) return;
+        if (!onPicture(event.target)) return;
+        activeId = event.pointerId;
+        startX = event.clientX;
+        startY = event.clientY;
+        const cap = event.target;
+        if (cap && typeof cap.setPointerCapture === 'function') {
+          try {
+            cap.setPointerCapture(event.pointerId);
+          } catch (err) {
+            // Moves still arrive on #game when capture is refused.
+          }
+        }
+      },
+      true
+    );
+
+    game.addEventListener(
+      'pointermove',
+      (event) => {
+        if (event.pointerId !== activeId) return;
+        push(event.clientX - startX, event.clientY - startY);
+      },
+      true
+    );
+
+    const end = (event) => {
+      if (event.pointerId !== activeId) return;
+      activeId = null;
+      push(0, 0);
+    };
+    game.addEventListener('pointerup', end, true);
+    game.addEventListener('pointercancel', end, true);
+  }
+
+  /**
+   * Arrow keys push the left stick on consoles where that stick is how you
+   * walk. EmulatorJS otherwise sends them only to the D-pad. N64 games
+   * ignore that pad, so there the arrows replace it. Dreamcast, PlayStation,
+   * and PSP keep both, since many of their games still move with the pad.
+   * A text field and the buttons outside the picture keep the keys.
+   */
+  function installArrowStick() {
+    if (!arrowStickWanted || installArrowStick.installed) return;
+    const game = document.getElementById('game');
+    if (!game) return;
+    installArrowStick.installed = true;
+    const held = new Set();
+
+    function push() {
+      const dx =
+        (held.has('ArrowRight') ? TRACKPAD_STICK_FULL : 0) -
+        (held.has('ArrowLeft') ? TRACKPAD_STICK_FULL : 0);
+      const dy =
+        (held.has('ArrowDown') ? TRACKPAD_STICK_FULL : 0) -
+        (held.has('ArrowUp') ? TRACKPAD_STICK_FULL : 0);
+      applyTrackpadStick(window.EJS_emulator, dx, dy);
+    }
+
+    function direction(event) {
+      if (event.key && event.key.startsWith('Arrow')) return event.key;
+      if (event.code && event.code.startsWith('Arrow')) return event.code;
+      return null;
+    }
+
+    function forTheGame(event) {
+      const target = event.target;
+      if (!target || !target.tagName) return false;
+      const tag = target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+        return false;
+      }
+      if (target.closest && target.closest('#game, .ejs_parent')) return true;
+      return (tag === 'BODY' || tag === 'HTML') && gameIsOnScreen();
+    }
+
+    function onKey(event) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const dir = direction(event);
+      if (!dir || !forTheGame(event)) return;
+      const already = held.has(dir);
+      if (event.type === 'keydown') held.add(dir);
+      else held.delete(dir);
+      if (arrowStickReplacesDpad) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      if (event.type === 'keydown' && already) return;
+      push();
+    }
+
+    function release() {
+      if (held.size === 0) return;
+      held.clear();
+      push();
+    }
+
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKey, true);
+    window.addEventListener('blur', release);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) release();
+    });
+  }
 
   function installGameKeys() {
     if (gameKeysInstalled) return;
@@ -1579,6 +1813,11 @@
     onGameSpace,
     restoreGameFocus,
     installGameKeys,
+    trackpadAxes,
+    applyTrackpadStick,
+    installTrackpadStick,
+    installMouseStickDrag,
+    installArrowStick,
     patchLegacyGetState,
     persistQuickStates,
     saveQuickState,

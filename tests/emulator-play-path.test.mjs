@@ -284,8 +284,28 @@ it('shows the keyboard card on a desktop and keeps it off a phone', async () => 
   assert.equal(panel.hidden, true);
   assert.match(panel.textContent, /A button/);
   assert.match(panel.textContent, /Tab \/ R/);
+  assert.match(panel.textContent, /Trackpad/);
   assert.match(panel.textContent, /Fast forward/);
   assert.match(panel.textContent, /Space/);
+  assert.match(panel.textContent, /Keys list/);
+  const tick = new desktop.KeyboardEvent('keydown', {
+    key: '`',
+    code: 'Backquote',
+    bubbles: true,
+    cancelable: true
+  });
+  desktop.document.body.dispatchEvent(tick);
+  assert.equal(tick.defaultPrevented, true);
+  assert.equal(panel.hidden, false);
+  desktop.document.body.dispatchEvent(
+    new desktop.KeyboardEvent('keydown', {
+      key: '`',
+      code: 'Backquote',
+      bubbles: true,
+      cancelable: true
+    })
+  );
+  assert.equal(panel.hidden, true);
   keys.querySelector('.emu-keys__chip').click();
   assert.equal(panel.hidden, false);
   assert.equal(keys.querySelector('.emu-keys__chip').getAttribute('aria-expanded'), 'true');

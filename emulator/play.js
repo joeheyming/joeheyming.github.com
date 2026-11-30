@@ -39,11 +39,29 @@
    * drops down from the chip. Phones never get it.
    * @param {{ controls?: { label: string, key: string }[] }} cfg
    */
+  /**
+   * True when a listed control already claims this key, so the Keys toggle
+   * must leave it for the game.
+   * @param {{ key?: string }[]} rows
+   * @param {string} token
+   */
+  function keyIsReserved(rows, token) {
+    return rows.some((row) =>
+      String(row.key || '')
+        .split(/\s*\/\s*/)
+        .some((part) => part === token)
+    );
+  }
+
   function mountKeyHelp(cfg) {
     document.getElementById('emu-key-help')?.remove();
     const rows = Array.isArray(cfg.controls) ? cfg.controls.slice() : [];
     // Space toggles fast forward. EmulatorJS does not bind that key itself.
     if (cfg.ejsCore) rows.push({ label: 'Fast forward', key: 'Space' });
+    // Grave accent is unbound in EmulatorJS's default map. Flash games take
+    // whatever keys the movie asks for, so they keep it.
+    const backtickToggles = cfg.player !== 'ruffle' && !keyIsReserved(rows, '`');
+    if (backtickToggles) rows.push({ label: 'Keys list', key: '`' });
     const overlay = document.querySelector('.share-overlay');
     if (!overlay || !keyboardLikely() || !rows.length) return;
 
@@ -67,11 +85,35 @@
 
     const chip = root.querySelector('.emu-keys__chip');
     const panel = root.querySelector('.emu-keys__panel');
-    chip.addEventListener('click', () => {
+    const toggle = () => {
       const open = panel.hidden;
       panel.hidden = !open;
       chip.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
+    };
+    chip.addEventListener('click', toggle);
+    if (backtickToggles) {
+      window.addEventListener(
+        'keydown',
+        (event) => {
+          if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+          if (event.key !== '`' && event.code !== 'Backquote') return;
+          const target = event.target;
+          const tag = target && target.tagName;
+          if (
+            tag === 'INPUT' ||
+            tag === 'TEXTAREA' ||
+            tag === 'SELECT' ||
+            (target && target.isContentEditable)
+          ) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          toggle();
+        },
+        true
+      );
+    }
 
     const chat = overlay.querySelector('.live-chat');
     if (chat) overlay.insertBefore(root, chat);
@@ -225,6 +267,11 @@
     }
 
     const mountApi = window.emulatorEjsMount;
+    // Claim F5 before the core finishes starting. Otherwise the browser
+    // treats it as reload and throws the game away.
+    if (mountApi && typeof mountApi.installSaveHotkeys === 'function') {
+      mountApi.installSaveHotkeys();
+    }
     if (!mountApi || typeof mountApi.mount !== 'function') {
       console.error('emulatorPlay: emulatorEjsMount missing after loading the play scripts.');
       return;

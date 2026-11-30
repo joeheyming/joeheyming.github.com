@@ -91,9 +91,15 @@ describe('emulator console registry', () => {
       }
     }
     const dc = Object.fromEntries(consoles.dreamcast.controls.map((r) => [r.label, r.key]));
+    assert.equal(dc['Analog stick'], 'Arrow keys / Trackpad');
+    const n64 = Object.fromEntries(consoles.n64.controls.map((r) => [r.label, r.key]));
+    assert.equal(n64['Analog stick'], 'Arrow keys / Click and drag');
+    const ps1 = Object.fromEntries(consoles.ps1.controls.map((r) => [r.label, r.key]));
+    assert.equal(ps1['Analog stick'], 'Arrow keys');
+    const psp = Object.fromEntries(consoles.psp.controls.map((r) => [r.label, r.key]));
+    assert.equal(psp['Analog'], 'Arrow keys / Drag');
     assert.equal(dc['A button'], 'X');
     assert.equal(dc['L / R triggers'], 'Tab / R');
-    const ps1 = Object.fromEntries(consoles.ps1.controls.map((r) => [r.label, r.key]));
     assert.equal(ps1['△ Triangle'], 'A');
     assert.equal(ps1['L2 / R2'], 'Tab / R');
   });

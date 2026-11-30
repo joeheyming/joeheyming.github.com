@@ -458,4 +458,206 @@ describe('PSP drag-to-aim', () => {
     mount(dom, 'psp');
     assert.equal(dom.window.document.getElementById('game').dataset.pspDrag, 'on');
   });
+
+  it('slides the Dreamcast stick with the trackpad and lets it spring back', () => {
+    const dom = boot('<div id="game"><button class="ejs_menu_button"></button></div>');
+    const { window } = dom;
+    const api = window.emulatorEjsMount;
+    const full = api.trackpadAxes(24, -24);
+    assert.equal(full[16], 0x7fff);
+    assert.equal(full[17], 0);
+    assert.equal(full[18], 0);
+    assert.equal(full[19], 0x7fff);
+    const rest = api.trackpadAxes(0, 0);
+    assert.equal(rest[16] + rest[17] + rest[18] + rest[19], 0);
+
+    mount(dom, 'flycast');
+    const calls = [];
+    window.EJS_emulator = {
+      gameManager: {
+        simulateInput(player, index, value) {
+          calls.push([player, index, value]);
+        }
+      }
+    };
+    api.installTrackpadStick();
+    const game = window.document.getElementById('game');
+    const slide = (target) => {
+      const event = new window.MouseEvent('pointermove', { bubbles: true });
+      Object.defineProperties(event, {
+        pointerType: { value: 'mouse' },
+        movementX: { value: 24 },
+        movementY: { value: -24 }
+      });
+      target.dispatchEvent(event);
+    };
+    slide(game);
+    assert.equal(calls.find((call) => call[1] === 16)[2], 0x7fff);
+    assert.equal(calls.find((call) => call[1] === 19)[2], 0x7fff);
+
+    calls.length = 0;
+    slide(game.querySelector('button'));
+    assert.deepEqual(calls, []);
+
+    const finger = new window.MouseEvent('pointermove', { bubbles: true });
+    Object.defineProperties(finger, {
+      pointerType: { value: 'touch' },
+      movementX: { value: 24 },
+      movementY: { value: 24 }
+    });
+    game.dispatchEvent(finger);
+    assert.deepEqual(calls, []);
+
+    game.dispatchEvent(new window.MouseEvent('pointerleave', { bubbles: true }));
+    assert.ok(calls.length > 0);
+    assert.ok(calls.every((call) => call[2] === 0));
+  });
+
+  it('drags the N64 stick with the mouse and ignores the on-screen buttons', () => {
+    const dom = boot(
+      '<div id="game"><canvas></canvas><button class="ejs_virtualGamepad_button b_a"></button></div>'
+    );
+    const { window } = dom;
+    mount(dom, 'n64');
+    const calls = [];
+    window.EJS_emulator = {
+      gameManager: {
+        simulateInput(player, index, value) {
+          calls.push([index, value]);
+        }
+      }
+    };
+    assert.equal(window.emulatorEjsMount.installMouseStickDrag(), undefined);
+    const game = window.document.getElementById('game');
+    const canvas = game.querySelector('canvas');
+    const down = new window.MouseEvent('pointerdown', {
+      bubbles: true,
+      clientX: 100,
+      clientY: 100,
+      button: 0
+    });
+    Object.defineProperty(down, 'pointerType', { value: 'mouse' });
+    Object.defineProperty(down, 'pointerId', { value: 1 });
+    canvas.dispatchEvent(down);
+    const move = new window.MouseEvent('pointermove', {
+      bubbles: true,
+      clientX: 150,
+      clientY: 100,
+      button: 0
+    });
+    Object.defineProperty(move, 'pointerType', { value: 'mouse' });
+    Object.defineProperty(move, 'pointerId', { value: 1 });
+    game.dispatchEvent(move);
+    assert.equal(calls.find((call) => call[0] === 16)[1], 0x7fff);
+
+    const up = new window.MouseEvent('pointerup', { bubbles: true, clientX: 150, clientY: 100 });
+    Object.defineProperty(up, 'pointerId', { value: 1 });
+    game.dispatchEvent(up);
+    assert.ok(calls.some((call) => call[1] === 0));
+
+    calls.length = 0;
+    const button = game.querySelector('button');
+    const onButton = new window.MouseEvent('pointerdown', {
+      bubbles: true,
+      clientX: 10,
+      clientY: 10,
+      button: 0
+    });
+    Object.defineProperty(onButton, 'pointerType', { value: 'mouse' });
+    Object.defineProperty(onButton, 'pointerId', { value: 2 });
+    button.dispatchEvent(onButton);
+    assert.deepEqual(calls, []);
+  });
+
+  it('pushes the N64 stick with the arrow keys and leaves a text field alone', () => {
+    const dom = boot('<div id="game"><canvas></canvas></div><input id="chat">');
+    const { window } = dom;
+    mount(dom, 'n64');
+    const calls = [];
+    window.EJS_emulator = {
+      gameManager: {
+        simulateInput(player, index, value) {
+          calls.push([index, value]);
+        }
+      }
+    };
+    window.emulatorEjsMount.installArrowStick();
+    const canvas = window.document.querySelector('canvas');
+    const right = new window.KeyboardEvent('keydown', {
+      key: 'ArrowRight',
+      code: 'ArrowRight',
+      bubbles: true,
+      cancelable: true
+    });
+    canvas.dispatchEvent(right);
+    assert.equal(right.defaultPrevented, true);
+    assert.equal(calls.find((call) => call[0] === 16)[1], 0x7fff);
+
+    calls.length = 0;
+    const up = new window.KeyboardEvent('keyup', {
+      key: 'ArrowRight',
+      code: 'ArrowRight',
+      bubbles: true,
+      cancelable: true
+    });
+    canvas.dispatchEvent(up);
+    assert.ok(calls.some((call) => call[0] === 16 && call[1] === 0));
+
+    calls.length = 0;
+    const field = window.document.getElementById('chat');
+    const typed = new window.KeyboardEvent('keydown', {
+      key: 'ArrowUp',
+      code: 'ArrowUp',
+      bubbles: true,
+      cancelable: true
+    });
+    field.dispatchEvent(typed);
+    assert.equal(typed.defaultPrevented, false);
+    assert.deepEqual(calls, []);
+  });
+
+  it('pushes the Dreamcast stick with the arrow keys and still lets the D-pad see them', () => {
+    const dom = boot('<div id="game"><canvas></canvas></div>');
+    const { window } = dom;
+    mount(dom, 'flycast');
+    const calls = [];
+    window.EJS_emulator = {
+      gameManager: {
+        simulateInput(player, index, value) {
+          calls.push([index, value]);
+        }
+      }
+    };
+    window.emulatorEjsMount.installArrowStick();
+    const canvas = window.document.querySelector('canvas');
+    const right = new window.KeyboardEvent('keydown', {
+      key: 'ArrowRight',
+      code: 'ArrowRight',
+      bubbles: true,
+      cancelable: true
+    });
+    canvas.dispatchEvent(right);
+    assert.equal(right.defaultPrevented, false);
+    assert.equal(calls.find((call) => call[0] === 16)[1], 0x7fff);
+
+    const snes = boot('<div id="game"><canvas></canvas></div>');
+    mount(snes, 'snes');
+    const snesCalls = [];
+    snes.window.EJS_emulator = {
+      gameManager: {
+        simulateInput(player, index, value) {
+          snesCalls.push([index, value]);
+        }
+      }
+    };
+    snes.window.emulatorEjsMount.installArrowStick();
+    const snesRight = new snes.window.KeyboardEvent('keydown', {
+      key: 'ArrowRight',
+      code: 'ArrowRight',
+      bubbles: true,
+      cancelable: true
+    });
+    snes.window.document.querySelector('canvas').dispatchEvent(snesRight);
+    assert.deepEqual(snesCalls, []);
+  });
 });
