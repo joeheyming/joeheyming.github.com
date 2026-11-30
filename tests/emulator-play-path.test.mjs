@@ -4,6 +4,9 @@
 
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { appWindow, loadClassic } from './load-app-script.mjs';
 
 const PAGE = `<!doctype html>
@@ -221,7 +224,82 @@ it('keeps a game-list button on TV, where the breadcrumb bar is hidden', async (
   assert.ok(window.document.getElementById('emu-game-list-btn'));
   assert.equal(window.document.getElementById('emu-header').hidden, true);
   assert.equal(window.document.querySelector('#emu-breadcrumbs .app-crumb'), null);
+  assert.ok(
+    window.document.getElementById('game-container').classList.contains('has-play-chrome'),
+    'the game area stops above the play bar'
+  );
   window.close();
+});
+
+it('hides an empty play bar and gives the game the full height', async () => {
+  const window = appWindow(PAGE, { url: 'https://joeheyming.github.io/emulator/flash/' });
+  window.crossOriginIsolated = true;
+  stubRuffle(window);
+  loadClassic(
+    window,
+    'emulator/consoles.js',
+    'emulator/rom-acquire.js',
+    'shared/breadcrumbs.js',
+    'emulator/launch.js'
+  );
+  await window.launchEmulator(new window.Blob(['swf']), 'Game.swf', { tracked: true });
+  const bar = window.document.getElementById('emu-play-chrome');
+  const container = window.document.getElementById('game-container');
+  if (bar && bar.children.length === 0) {
+    assert.equal(bar.hidden, true);
+    assert.equal(container.classList.contains('has-play-chrome'), false);
+  } else {
+    assert.equal(container.classList.contains('has-play-chrome'), true);
+  }
+  window.close();
+});
+
+it('shows the keyboard card on a desktop and keeps it off a phone', async () => {
+  function boot(matches) {
+    const window = appWindow(PAGE, { url: 'https://joeheyming.github.io/emulator/dreamcast/' });
+    window.matchMedia = (query) => ({ matches: matches(query) });
+    window.emulatorEjsMount = { mount() {} };
+    loadClassic(window, 'emulator/consoles.js', 'emulator/play.js');
+    return window;
+  }
+
+  const desktop = boot((query) => query === '(any-pointer: fine)');
+  desktop.document.body.insertAdjacentHTML(
+    'beforeend',
+    '<div class="share-overlay"><div class="live-chat"></div><share-button></share-button></div>'
+  );
+  const cfg = desktop.EMULATOR_CONSOLES.dreamcast;
+  await desktop.emulatorPlay.play(new desktop.Blob(['disc']), cfg, {
+    romName: 'game.chd',
+    title: 'Game',
+    biosFile: null,
+    onExit() {}
+  });
+  const keys = desktop.document.getElementById('emu-key-help');
+  const overlay = desktop.document.querySelector('.share-overlay');
+  assert.ok(keys);
+  assert.equal(keys.parentElement, overlay);
+  assert.equal(keys.nextElementSibling.className, 'live-chat');
+  const panel = desktop.document.getElementById('emu-key-help-panel');
+  assert.equal(panel.hidden, true);
+  assert.match(panel.textContent, /A button/);
+  assert.match(panel.textContent, /Tab \/ R/);
+  assert.match(panel.textContent, /Fast forward/);
+  assert.match(panel.textContent, /Space/);
+  keys.querySelector('.emu-keys__chip').click();
+  assert.equal(panel.hidden, false);
+  assert.equal(keys.querySelector('.emu-keys__chip').getAttribute('aria-expanded'), 'true');
+  desktop.close();
+
+  const phone = boot((query) => query === '(pointer: coarse)' || query === '(any-pointer: coarse)');
+  await phone.emulatorPlay.play(new phone.Blob(['disc']), phone.EMULATOR_CONSOLES.dreamcast, {
+    romName: 'game.chd',
+    title: 'Game',
+    biosFile: null,
+    onExit() {}
+  });
+  assert.equal(phone.document.getElementById('emu-key-help'), null);
+  phone.close();
 });
 
 it('shows the game list without waiting for the emulator runtime', async () => {
@@ -274,4 +352,16 @@ it('waits for isolation only when the core has no single-thread build', async ()
   assert.match(card.textContent, /Threads unavailable/);
   assert.deepEqual(window.__loadedScripts, []);
   window.close();
+});
+
+it('keeps the Keys chip readable on a light header', () => {
+  const css = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '..', 'emulator/emulator.css'),
+    'utf8'
+  );
+  const chip = css.slice(css.indexOf('.emu-keys__chip {'), css.indexOf('.emu-keys__panel {'));
+  assert.match(chip, /background: var\(--surface-2/);
+  assert.match(chip, /color: var\(--success/);
+  assert.doesNotMatch(chip, /rgba\(255, 255, 255, 0\.14\)/);
+  assert.doesNotMatch(chip, /color: #f4f4f5/);
 });

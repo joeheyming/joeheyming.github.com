@@ -573,6 +573,9 @@
       if (pullIntoDialog(event)) return;
       var el = eventTargetElement(event);
       if (!el) return;
+      // EmulatorJS toolbar buttons live inside the game surface. Once one
+      // of them is focused, arrows belong to the d-pad, not to focus order.
+      if (el.closest && el.closest('#game, .ejs_parent')) return;
       var tag = el.tagName;
       if (arrowWidget(el)) {
         takeArrow(event, el);

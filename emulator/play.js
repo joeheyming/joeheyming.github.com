@@ -10,6 +10,74 @@
     return !!(lb && lb.isTv);
   }
 
+  /**
+   * A phone has no keyboard to hint at. A touchscreen laptop still does:
+   * the primary pointer stays fine. Same gate Doom uses for its card.
+   */
+  function keyboardLikely() {
+    if (isTv()) return false;
+    const media = window.matchMedia;
+    const coarseOnly =
+      typeof media === 'function' &&
+      media('(pointer: coarse)').matches &&
+      !media('(any-pointer: fine)').matches;
+    const mobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+      navigator.userAgent || ''
+    );
+    return !coarseOnly && !mobileUA;
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(
+      /[&<>"']/g,
+      (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])
+    );
+  }
+
+  /**
+   * Keys chip in the top-right cluster, immediately left of Chat. The list
+   * drops down from the chip. Phones never get it.
+   * @param {{ controls?: { label: string, key: string }[] }} cfg
+   */
+  function mountKeyHelp(cfg) {
+    document.getElementById('emu-key-help')?.remove();
+    const rows = Array.isArray(cfg.controls) ? cfg.controls.slice() : [];
+    // Space toggles fast forward. EmulatorJS does not bind that key itself.
+    if (cfg.ejsCore) rows.push({ label: 'Fast forward', key: 'Space' });
+    const overlay = document.querySelector('.share-overlay');
+    if (!overlay || !keyboardLikely() || !rows.length) return;
+
+    const root = document.createElement('div');
+    root.id = 'emu-key-help';
+    root.className = 'emu-keys';
+    root.innerHTML =
+      '<button type="button" class="emu-keys__chip" aria-expanded="false" aria-controls="emu-key-help-panel">Keys</button>' +
+      '<div class="emu-keys__panel" id="emu-key-help-panel" hidden>' +
+      '<p class="emu-keys__title">Keyboard</p><ul>' +
+      rows
+        .map((row) => {
+          const button = row.button == null ? '' : ` data-ejs-button="${row.button}"`;
+          return (
+            `<li${button}><span>${escapeHtml(row.label)}</span>` +
+            `<kbd>${escapeHtml(row.key)}</kbd></li>`
+          );
+        })
+        .join('') +
+      '</ul></div>';
+
+    const chip = root.querySelector('.emu-keys__chip');
+    const panel = root.querySelector('.emu-keys__panel');
+    chip.addEventListener('click', () => {
+      const open = panel.hidden;
+      panel.hidden = !open;
+      chip.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+
+    const chat = overlay.querySelector('.live-chat');
+    if (chat) overlay.insertBefore(root, chat);
+    else overlay.prepend(root);
+  }
+
   async function unlockGameAudio() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (Ctx) {
@@ -65,6 +133,10 @@
       );
     }
     bar.innerHTML = bits.join('');
+    bar.hidden = bits.length === 0;
+    // The bar gets its own strip under the game, so it never sits on the
+    // on-screen pad or EmulatorJS's own toolbar.
+    document.getElementById('game-container')?.classList.toggle('has-play-chrome', !bar.hidden);
 
     document.getElementById('emu-game-list-btn')?.addEventListener('click', onExit);
     document.getElementById('emu-sound-btn')?.addEventListener('click', unlockGameAudio);
@@ -145,6 +217,7 @@
     }
 
     mountPlayChrome(cfg, opts.onExit);
+    mountKeyHelp(cfg);
 
     if (cfg.player === 'ruffle') {
       await mountRuffle(romSource);

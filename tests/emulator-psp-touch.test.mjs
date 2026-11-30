@@ -63,6 +63,84 @@ describe('PSP touch controls', () => {
     assert.deepEqual(Array.from(byId.dpad.inputValues), [4, 5, 6, 7]);
   });
 
+  it('gives PlayStation shapes, both shoulder pairs, and no dead stick', () => {
+    const dom = boot('<div id="game"></div>');
+    mount(dom, 'psx');
+    const pad = dom.window.EJS_VirtualGamepadSettings;
+    const byId = Object.fromEntries(pad.map((control) => [control.id, control]));
+    assert.equal(byId.cross.input_value, 0);
+    assert.equal(byId.circle.input_value, 8);
+    assert.equal(byId.square.input_value, 1);
+    assert.equal(byId.triangle.input_value, 9);
+    assert.equal(byId.l.text, 'L1');
+    assert.equal(byId.l2.input_value, 12);
+    assert.equal(byId.r2.input_value, 13);
+    assert.equal(byId.stick, undefined);
+    assert.equal(byId.select.input_value, 2);
+  });
+
+  it('gives Dreamcast its stick, triggers, and Flycast face-button order', () => {
+    const dom = boot('<div id="game"></div>');
+    mount(dom, 'flycast');
+    const pad = dom.window.EJS_VirtualGamepadSettings;
+    const byId = Object.fromEntries(pad.map((control) => [control.id, control]));
+    assert.equal(byId.a.input_value, 0);
+    assert.equal(byId.b.input_value, 8);
+    assert.equal(byId.x.input_value, 1);
+    assert.equal(byId.y.input_value, 9);
+    assert.equal(byId.lt.input_value, 12);
+    assert.equal(byId.rt.input_value, 13);
+    assert.deepEqual(Array.from(byId.stick.inputValues), [16, 17, 18, 19]);
+    assert.equal(byId.dpad.type, 'dpad');
+    assert.equal(byId.select, undefined);
+  });
+
+  it('labels Neo Geo A/B/C/D and Coin instead of SNES letters', () => {
+    const dom = boot('<div id="game"></div>');
+    mount(dom, 'arcade');
+    const pad = dom.window.EJS_VirtualGamepadSettings;
+    const labels = Object.fromEntries(pad.map((control) => [control.text, control.input_value]));
+    assert.deepEqual(
+      { A: labels.A, B: labels.B, C: labels.C, D: labels.D, Coin: labels.Coin },
+      { A: 0, B: 8, C: 1, D: 9, Coin: 2 }
+    );
+    assert.equal(labels.X, undefined);
+  });
+
+  it('never leaves a console on EmulatorJS’s SNES fallback pad', () => {
+    // Control schemes EmulatorJS has its own layout for (frontend.js).
+    const ejsLayouts = new Set([
+      'nes',
+      'snes',
+      'gb',
+      'gba',
+      'n64',
+      'nds',
+      'vb',
+      'segaMD',
+      'segaCD',
+      'sega32x',
+      'segaMS',
+      'segaGG',
+      'segaSaturn',
+      'atari2600',
+      'atari7800',
+      'lynx',
+      'jaguar',
+      'ngp'
+    ]);
+    const consoles = readFileSync(join(repoRoot, 'emulator/consoles.js'), 'utf8');
+    const cores = [...new Set([...consoles.matchAll(/ejsCore:\s*'([^']+)'/g)].map((m) => m[1]))];
+    for (const core of cores) {
+      const dom = boot('<div id="game"></div>');
+      mount(dom, core);
+      assert.ok(
+        ejsLayouts.has(core) || Array.isArray(dom.window.EJS_VirtualGamepadSettings),
+        `${core} has no on-screen layout`
+      );
+    }
+  });
+
   it('leaves other consoles on EmulatorJS’s own pad', () => {
     const dom = boot('<div id="game"></div>');
     mount(dom, 'nes');

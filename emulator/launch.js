@@ -924,7 +924,7 @@
             <p class="bios-progress-label" id="biosProgressLabel"></p>
           </div>
           <div class="bios-actions">
-            <button class="btn btn-secondary" id="loadBiosBtn" type="button">
+            <button class="btn btn-secondary" id="loadBiosBtn" type="button" hidden>
               <span>🧬</span>
               <span>Load BIOS (${escapeHtml(cfg.biosFileName || 'bios.bin')})</span>
             </button>
