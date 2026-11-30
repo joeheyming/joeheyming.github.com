@@ -202,6 +202,17 @@ describe('emulator save location', () => {
     assert.equal(early.defaultPrevented, false);
     assert.equal(emu.gameManager.saves, 0);
 
+    dom.window.document.body.innerHTML = '<div id="game-container" class="visible"></div>';
+    const loading = new dom.window.KeyboardEvent('keydown', {
+      key: 'F5',
+      code: 'F5',
+      bubbles: true,
+      cancelable: true
+    });
+    dom.window.dispatchEvent(loading);
+    assert.equal(loading.defaultPrevented, true);
+    assert.equal(emu.gameManager.saves, 0);
+
     emu.started = true;
     const playing = new dom.window.KeyboardEvent('keydown', {
       key: 'F5',
