@@ -209,6 +209,7 @@ describe('emulator console registry', () => {
     assert.deepEqual(dc.biosEntries, ['dc/dc_boot.bin', 'dc/dc_flash.bin']);
     assert.equal(dc.biosEntrySizes['dc/dc_boot.bin'], 2097152);
     assert.equal(dc.biosEntrySizes['dc/dc_flash.bin'], 131072);
+    assert.deepEqual(dc.biosEntryAliases, { 'dc/dc_boot.bin': ['dc_bios.bin'] });
     const copy = `${dc.romHelp} ${(dc.howto || []).join(' ')} ${dc.biosHelp}`;
     assert.match(copy, /dc_boot\.bin/);
     assert.match(copy, /WebGL2/);

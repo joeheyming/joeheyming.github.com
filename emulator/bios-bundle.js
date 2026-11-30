@@ -50,7 +50,11 @@
       const nameLen = view.getUint16(p + 28, true);
       const extra = view.getUint16(p + 30, true);
       const comment = view.getUint16(p + 32, true);
+      const flags = view.getUint16(p + 8, true);
+      const method = view.getUint16(p + 10, true);
+      const compSize = view.getUint32(p + 20, true);
       const size = view.getUint32(p + 24, true);
+      const localOffset = view.getUint32(p + 42, true);
       const nameEnd = p + 46 + nameLen;
       if (nameEnd > bytes.length) return null;
       // ZIP names here are ASCII paths. fromCharCode stays inside the
@@ -58,30 +62,144 @@
       let name = '';
       for (let i = p + 46; i < nameEnd; i++) name += String.fromCharCode(bytes[i]);
       name = name.replace(/\\/g, '/').replace(/^\.\//, '');
-      entries.push({ name, size });
+      entries.push({ name, size, compSize, method, flags, localOffset });
       p = nameEnd + extra + comment;
     }
     return entries;
   }
 
-  function zipNameMatches(name, wanted) {
-    const got = String(name || '').toLowerCase();
-    const need = String(wanted || '').toLowerCase();
-    return got === need || got.endsWith('/' + need);
+  function zipPath(name) {
+    return String(name || '')
+      .replace(/\\/g, '/')
+      .replace(/^\.\//, '');
+  }
+
+  function zipBase(name) {
+    const parts = zipPath(name).toLowerCase().split('/');
+    return parts[parts.length - 1] || '';
+  }
+
+  /**
+   * Lower is a better match. -1 is not a match.
+   * Exact `dc/dc_boot.bin`, a parent folder around that path, the file at
+   * the zip root, then a configured alias such as `dc_bios.bin`.
+   * @param {object} cfg
+   * @param {{ name: string, flags?: number }} entry
+   * @param {string} wanted
+   */
+  function zipEntryScore(cfg, entry, wanted) {
+    if (!entry || entry.flags & 1) return -1;
+    const got = zipPath(entry.name);
+    if (!got || got.endsWith('/')) return -1;
+    const need = String(wanted || '');
+    const folded = got.toLowerCase();
+    const needFolded = need.toLowerCase();
+    let score;
+    if (folded === needFolded) score = 0;
+    else if (folded.endsWith('/' + needFolded)) score = 1;
+    else if (zipBase(got) === zipBase(need)) score = 2;
+    else {
+      const aliases = (cfg && cfg.biosEntryAliases && cfg.biosEntryAliases[wanted]) || [];
+      score = aliases.some((alias) => zipBase(alias) === zipBase(got)) ? 3 : -1;
+    }
+    if (score >= 0 && folded.includes('__macosx/')) score += 10;
+    return score;
+  }
+
+  function zipEntryFits(cfg, entry, wanted) {
+    if (zipEntryScore(cfg, entry, wanted) < 0) return false;
+    const sizes = (cfg && cfg.biosEntrySizes) || {};
+    return sizes[wanted] == null || entry.size === sizes[wanted];
+  }
+
+  function bestZipEntry(cfg, entries, wanted) {
+    let best = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (!zipEntryFits(cfg, entry, wanted)) continue;
+      const score = zipEntryScore(cfg, entry, wanted);
+      if (score < bestScore) {
+        best = entry;
+        bestScore = score;
+      }
+    }
+    return best;
   }
 
   /** @param {object} cfg @param {Uint8Array} bytes */
   function zipHasBiosEntries(cfg, bytes) {
     const entries = zipEntries(bytes);
-    if (!entries) return false;
-    const sizes = (cfg && cfg.biosEntrySizes) || {};
-    return cfg.biosEntries.every((wanted) =>
-      entries.some(
-        (entry) =>
-          zipNameMatches(entry.name, wanted) &&
-          (sizes[wanted] == null || entry.size === sizes[wanted])
-      )
-    );
+    if (!entries || !cfg || !Array.isArray(cfg.biosEntries)) return false;
+    return cfg.biosEntries.every((wanted) => bestZipEntry(cfg, entries, wanted));
+  }
+
+  /**
+   * Copy one stored or deflated entry out of the archive.
+   * @param {Uint8Array} bytes
+   * @param {{ localOffset: number, compSize: number, size: number, method: number, flags?: number }} entry
+   * @returns {Promise<Uint8Array|null>}
+   */
+  async function readZipEntry(bytes, entry) {
+    if (!entry || entry.flags & 1) return null;
+    if (entry.method !== 0 && entry.method !== 8) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const local = entry.localOffset;
+    if (local < 0 || local + 30 > bytes.length) return null;
+    if (
+      bytes[local] !== 0x50 ||
+      bytes[local + 1] !== 0x4b ||
+      bytes[local + 2] !== 0x03 ||
+      bytes[local + 3] !== 0x04
+    ) {
+      return null;
+    }
+    const nameLen = view.getUint16(local + 26, true);
+    const extraLen = view.getUint16(local + 28, true);
+    const start = local + 30 + nameLen + extraLen;
+    const compSize = entry.compSize;
+    if (start + compSize > bytes.length) return null;
+    const compressed = bytes.subarray(start, start + compSize);
+    if (entry.method === 0) {
+      if (entry.size && compressed.length !== entry.size) return null;
+      return new Uint8Array(compressed);
+    }
+    if (typeof DecompressionStream !== 'function' || typeof Response !== 'function') return null;
+    const stream = new Blob([compressed])
+      .stream()
+      .pipeThrough(new DecompressionStream('deflate-raw'));
+    const out = new Uint8Array(await new Response(stream).arrayBuffer());
+    if (entry.size && out.length !== entry.size) return null;
+    return out;
+  }
+
+  /**
+   * Flycast opens `dc/dc_boot.bin` and `dc/dc_flash.bin`. A zip of those
+   * files at the archive root still counts; rewrite it to those paths.
+   * Returns the original bytes when the paths are already exact.
+   * @param {object} cfg
+   * @param {Uint8Array} bytes
+   * @returns {Promise<Uint8Array|null>}
+   */
+  async function normalizeBiosZip(cfg, bytes) {
+    const entries = zipEntries(bytes);
+    if (!entries || !zipHasBiosEntries(cfg, bytes)) return null;
+    const wanted = cfg.biosEntries;
+    const picks = [];
+    for (let i = 0; i < wanted.length; i++) {
+      const pick = bestZipEntry(cfg, entries, wanted[i]);
+      if (!pick) return null;
+      picks.push(pick);
+    }
+    if (picks.every((pick, i) => zipPath(pick.name) === wanted[i])) return bytes;
+    const packed = [];
+    for (let i = 0; i < wanted.length; i++) {
+      const data = await readZipEntry(bytes, picks[i]);
+      const expect = cfg.biosEntrySizes && cfg.biosEntrySizes[wanted[i]];
+      if (!data || (expect != null && data.length !== expect)) return null;
+      packed.push({ path: wanted[i], bytes: data });
+    }
+    return packStoredZip(packed);
   }
 
   /** @param {Uint8Array} bytes */
@@ -224,5 +342,11 @@
     return new File([zip], cfg.biosFileName, { type: 'application/zip' });
   }
 
-  window.emulatorBiosBundle = { zipEntries, zipHasBiosEntries, packStoredZip, fetchBundle };
+  window.emulatorBiosBundle = {
+    zipEntries,
+    zipHasBiosEntries,
+    normalizeBiosZip,
+    packStoredZip,
+    fetchBundle
+  };
 })();
