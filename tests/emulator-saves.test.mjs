@@ -272,6 +272,17 @@ describe('emulator save location', () => {
     assert.equal(window.EJS_emulator.isFastForward, false);
     assert.deepEqual(calls, [1, 0]);
 
+    window.EJS_emulator.controls = { 0: { 0: { value: 32 } } };
+    const bound = new window.KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      bubbles: true,
+      cancelable: true
+    });
+    game.dispatchEvent(bound);
+    assert.equal(bound.defaultPrevented, false);
+    assert.equal(window.EJS_emulator.isFastForward, false);
+
     input.focus();
     const typed = new window.KeyboardEvent('keydown', {
       key: ' ',
@@ -282,5 +293,87 @@ describe('emulator save location', () => {
     input.dispatchEvent(typed);
     assert.equal(typed.defaultPrevented, false);
     assert.equal(window.EJS_emulator.isFastForward, false);
+  });
+
+  it('fast-forwards on a key chosen in the Keys sheet, even when that key belongs to the game', () => {
+    const dom = boot();
+    const api = dom.window.emulatorEjsMount;
+    const { window } = dom;
+    const calls = [];
+    window.EJS_emulator = {
+      started: true,
+      isFastForward: false,
+      controls: { 0: { 19: { value: 84 } }, 1: {}, 2: {}, 3: {} },
+      gameManager: {
+        toggleFastForward(value) {
+          calls.push(value);
+        }
+      }
+    };
+    window.document.body.innerHTML =
+      '<div id="game-container" class="visible"><div id="game" tabindex="-1"></div></div>' +
+      '<div id="emu-key-help-panel"><p class="emu-keys__hint"></p>' +
+      '<button type="button" class="emu-keys__key">T</button></div>';
+    api.installGameKeys();
+    api.setSiteKey('fastForward', 84);
+    assert.equal(api.emulatorTakesKey(84), true, 'the analog stick still claims T');
+
+    const press = new window.KeyboardEvent('keydown', {
+      key: 't',
+      code: 'KeyT',
+      bubbles: true,
+      cancelable: true
+    });
+    Object.defineProperty(press, 'keyCode', { value: 84 });
+    window.document.querySelector('.emu-keys__key').dispatchEvent(press);
+    assert.equal(press.defaultPrevented, true);
+    assert.equal(window.EJS_emulator.isFastForward, true);
+    assert.deepEqual(calls, [1]);
+    assert.equal(
+      window.document.querySelector('.emu-keys__hint').textContent,
+      'Fast forward is on.'
+    );
+  });
+
+  it('lets the player move save, load, and fast forward to other keys', () => {
+    const dom = boot();
+    const api = dom.window.emulatorEjsMount;
+    const { window } = dom;
+    assert.equal(api.siteKeys().save, 116);
+    assert.equal(api.siteKeys().fastForward, 32);
+    assert.equal(api.keyCodeOf(new window.KeyboardEvent('keydown', { code: 'KeyB' })), 66);
+    assert.equal(api.keyCodeOf(new window.KeyboardEvent('keydown', { code: 'F9' })), 120);
+
+    api.setSiteKey('save', 66);
+    api.setSiteKey('fastForward', null);
+    assert.equal(api.siteKeys().save, 66);
+    assert.equal(api.siteKeys().fastForward, null);
+    assert.equal(api.siteKeys().load, 120);
+
+    const emu = {
+      started: true,
+      isFastForward: false,
+      gameManager: {
+        saves: 0,
+        toggleFastForward() {},
+        saveState() {
+          this.saves += 1;
+          return new Uint8Array([1]);
+        }
+      }
+    };
+    window.EJS_emulator = emu;
+    window.document.body.innerHTML = '<div id="game-container" class="visible"></div>';
+    const press = (code) => {
+      const event = new window.KeyboardEvent('keydown', { code, bubbles: true, cancelable: true });
+      api.onSaveHotkey(event);
+      return event;
+    };
+    assert.equal(press('KeyB').defaultPrevented, true);
+    assert.equal(press('F5').defaultPrevented, true, 'F5 still never reloads the game away');
+
+    api.resetSiteKeys();
+    assert.equal(api.siteKeys().save, 116);
+    assert.equal(api.siteKeys().fastForward, 32);
   });
 });

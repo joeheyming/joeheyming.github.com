@@ -736,61 +736,153 @@ img.brand-logo {
   color: var(--success, #188038);
 }
 
-.emu-keys__panel {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 240px;
-  max-height: min(70vh, calc(100vh - 80px));
-  overflow: auto;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  background: rgba(11, 11, 14, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
-  color: #f4f4f5;
+/* The Keys sheet: a dialog over the game, one row per binding. Dark on
+   purpose, since it always sits on the game picture. */
+.emu-keys__sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.6);
 }
 
-.emu-keys__panel[hidden] {
+.emu-keys__sheet[hidden] {
   display: none;
 }
 
+.emu-keys__dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: min(90vh, 760px);
+  box-sizing: border-box;
+  padding: 16px 18px 18px;
+  background: #0b0b0e;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  color: #f4f4f5;
+}
+
 .emu-keys__title {
-  margin: 0 0 8px;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.emu-keys__hint {
+  min-height: 1.3em;
+  margin: 0 0 10px;
+  font-size: 13px;
   color: #a1a1aa;
 }
 
-.emu-keys__panel ul {
+.emu-keys__list {
+  flex: 1 1 auto;
+  min-height: 0;
   margin: 0;
-  padding: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
   list-style: none;
 }
 
-.emu-keys__panel li {
+.emu-keys__row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  font-size: 12px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 4px;
+  border-radius: 6px;
+  font-size: 13px;
   line-height: 1.3;
-}
-
-.emu-keys__panel li + li {
-  margin-top: 4px;
-}
-
-.emu-keys__panel li span {
   color: #d4d4d8;
 }
 
-.emu-keys__panel kbd {
+.emu-keys__row + .emu-keys__row {
+  margin-top: 2px;
+}
+
+.emu-keys__row.is-listening {
+  outline: 2px solid var(--success, #188038);
+}
+
+.emu-keys__prose {
+  text-align: right;
+  color: #a1a1aa;
+}
+
+.emu-keys__key {
   flex: 0 0 auto;
+  min-width: 64px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 6px;
   background: #1d1d23;
-  border-color: rgba(255, 255, 255, 0.28);
   color: #f4f4f5;
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.emu-keys__key:hover:not(:disabled),
+.emu-keys__key:focus-visible {
+  border-color: var(--success, #188038);
+}
+
+.emu-keys__key:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.emu-keys__row.is-listening .emu-keys__key {
+  border-color: var(--success, #188038);
+  color: #86efac;
+}
+
+.emu-keys__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: #f4f4f5;
+  cursor: pointer;
+}
+
+.emu-keys__note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #a1a1aa;
+}
+
+.emu-keys__footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.emu-keys__btn {
+  padding: 7px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 8px;
+  background: #1d1d23;
+  color: #f4f4f5;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.emu-keys__btn--primary {
+  border-color: var(--success, #188038);
+  background: var(--success, #188038);
+  color: #fff;
 }
 
 /* The cluster is chat + share + the related-projects button. Keys adds one more chip. */

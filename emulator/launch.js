@@ -51,9 +51,10 @@
     '/emulator/resumes.js',
     '/emulator/socd.js',
     '/emulator/ejs-mount.js',
+    '/emulator/key-sheet.js',
     '/emulator/play.js'
   ];
-  const RUFFLE_PLAY_SCRIPTS = ['/emulator/play.js'];
+  const RUFFLE_PLAY_SCRIPTS = ['/emulator/key-sheet.js', '/emulator/play.js'];
 
   /** Flash runs in Ruffle, which the flash page loads itself; no EmulatorJS mount. */
   function playScripts(cfg) {

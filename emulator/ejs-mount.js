@@ -206,12 +206,11 @@
     // They fall back to a SNES pad: Y/X/B/A, no shoulders, no stick.
     trackpadStickWanted = cfg.ejsCore === 'flycast';
     mouseStickWanted = cfg.ejsCore === 'n64';
-    // Left stick is how you walk on these. N64's D-pad is not that stick, so
-    // the arrows replace it. The others still use the D-pad for plenty of
-    // games, so the arrows push the stick and the D-pad together.
+    // Left stick is how you walk on these. The keys bound to the D-pad also
+    // push that stick, and the emulator still receives them, so Control
+    // Settings keeps working.
     arrowStickWanted =
       cfg.ejsCore === 'n64' || cfg.ejsCore === 'flycast' || cfg.ejsCore === 'psx' || isPsp(cfg);
-    arrowStickReplacesDpad = cfg.ejsCore === 'n64';
     if (isPsp(cfg)) {
       window.EJS_VirtualGamepadSettings = pspTouchControls();
     } else if (cfg.ejsCore === 'psx') {
@@ -599,15 +598,23 @@
 
   function onSaveHotkey(event) {
     if (event.ctrlKey || event.metaKey || event.altKey) return false;
-    const save = event.key === 'F5' || event.code === 'F5' || event.keyCode === 116;
-    const load = event.key === 'F9' || event.code === 'F9' || event.keyCode === 120;
-    if (!save && !load) return false;
+    const keyCode = keyCodeOf(event);
+    const keys = siteKeys();
+    const reload = keyCode === 116;
+    const save = !!keyCode && keyCode === keys.save;
+    const load = !!keyCode && keyCode === keys.load;
+    if (!save && !load && !reload) return false;
     const emu = window.EJS_emulator;
     const coreUp = !!(emu && emu.started);
     // F5 is the browser's reload key. Once the game screen is up, that
     // reload throws the running game away, so claim the key before any
     // other check. The boot card still lets F5 refresh the page.
     if (!gameIsOnScreen() && !coreUp) return false;
+    // Stop the browser reloading. Leave the key for the emulator when the
+    // player turned extra shortcuts off, is remapping, or bound this key.
+    if (reload) event.preventDefault();
+    if (!save && !load) return true;
+    if (!siteShortcutsOn() || emulatorTakesKey(keyCode)) return true;
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat || event.type !== 'keydown' || !coreUp) return true;
@@ -710,20 +717,41 @@
    * @returns {boolean}
    */
   function onGameSpace(event) {
-    if (event.key !== ' ' && event.code !== 'Space') return false;
+    const keyCode = keyCodeOf(event);
+    const keys = siteKeys();
+    if (!keyCode || keyCode !== keys.fastForward) return false;
+    if (event.ctrlKey || event.metaKey || event.altKey) return false;
+    if (!siteShortcutsOn()) return false;
+    // A key the player chose in the Keys sheet belongs to this shortcut.
+    // The default Space still steps aside when the emulator uses that key.
+    const chosen = keys.fastForward !== SITE_KEY_DEFAULTS.fastForward;
+    if (!chosen && emulatorTakesKey(keyCode)) return false;
+    const emu = window.EJS_emulator;
     const game = document.getElementById('game');
     const target = event.target;
-    if (!game || !target || typeof game.contains !== 'function' || !game.contains(target)) {
-      return false;
-    }
-    const tag = target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+    const inGame = !!(
+      game &&
+      target &&
+      typeof game.contains === 'function' &&
+      game.contains(target)
+    );
+    if (!inGame && !gameIsOnScreen() && !(emu && emu.started)) return false;
+    const tag = target && target.tagName;
+    if (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      (target && target.isContentEditable)
+    ) {
       return false;
     }
     event.preventDefault();
-    event.stopPropagation();
+    event.stopImmediatePropagation();
     if (event.type !== 'keydown' || event.repeat) return true;
-    toggleFastForward(window.EJS_emulator);
+    const next = toggleFastForward(emu);
+    const hint = document.querySelector('#emu-key-help-panel:not([hidden]) .emu-keys__hint');
+    if (hint && next != null)
+      hint.textContent = next ? 'Fast forward is on.' : 'Fast forward is off.';
     return true;
   }
 
@@ -750,7 +778,221 @@
   let trackpadStickWanted = false;
   let mouseStickWanted = false;
   let arrowStickWanted = false;
-  let arrowStickReplacesDpad = false;
+
+  /** D-pad buttons in EmulatorJS's map, and the stick axis each one mirrors. */
+  const DPAD_STICK = { 4: [0, -1], 5: [0, 1], 6: [-1, 0], 7: [1, 0] };
+  const ARROW_KEY_CODE = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39 };
+
+  function siteShortcutsOn() {
+    try {
+      return window.localStorage.getItem('emu-site-shortcuts') !== 'off';
+    } catch (err) {
+      return true;
+    }
+  }
+
+  /** Keys for the shortcuts this site adds. null means the player cleared it. */
+  const SITE_KEY_DEFAULTS = { save: 116, load: 120, fastForward: 32, keysList: 192 };
+  const SITE_KEYS_STORAGE = 'emu-site-keys';
+  /** This visit's keys, kept when private mode refuses localStorage. */
+  let siteKeysThisVisit = null;
+
+  /** @returns {{ save: number | null, load: number | null, fastForward: number | null, keysList: number | null }} */
+  function siteKeys() {
+    const keys = Object.assign({}, SITE_KEY_DEFAULTS);
+    let saved = siteKeysThisVisit;
+    if (!saved) {
+      try {
+        saved = JSON.parse(window.localStorage.getItem(SITE_KEYS_STORAGE) || 'null');
+      } catch (err) {
+        saved = null;
+      }
+    }
+    if (saved && typeof saved === 'object') {
+      for (const name of Object.keys(SITE_KEY_DEFAULTS)) {
+        if (!(name in saved)) continue;
+        const value = saved[name];
+        if (value === null) keys[name] = null;
+        else if (Number.isInteger(value) && value > 0) keys[name] = value;
+      }
+    }
+    return keys;
+  }
+
+  /**
+   * @param {string} name
+   * @param {number | null} keyCode
+   * @returns {boolean}
+   */
+  function setSiteKey(name, keyCode) {
+    if (!(name in SITE_KEY_DEFAULTS)) return false;
+    const keys = siteKeys();
+    keys[name] = Number.isInteger(keyCode) && keyCode > 0 ? keyCode : null;
+    siteKeysThisVisit = keys;
+    try {
+      window.localStorage.setItem(SITE_KEYS_STORAGE, JSON.stringify(keys));
+    } catch (err) {
+      return false;
+    }
+    return true;
+  }
+
+  function resetSiteKeys() {
+    siteKeysThisVisit = null;
+    try {
+      window.localStorage.removeItem(SITE_KEYS_STORAGE);
+    } catch (err) {
+      // Nothing was saved to clear.
+    }
+  }
+
+  const NAMED_CODES = {
+    Space: 32,
+    Enter: 13,
+    NumpadEnter: 13,
+    Tab: 9,
+    Backspace: 8,
+    Escape: 27,
+    ShiftLeft: 16,
+    ShiftRight: 16,
+    ControlLeft: 17,
+    ControlRight: 17,
+    AltLeft: 18,
+    AltRight: 18,
+    ArrowLeft: 37,
+    ArrowUp: 38,
+    ArrowRight: 39,
+    ArrowDown: 40,
+    Insert: 45,
+    Delete: 46,
+    Home: 36,
+    End: 35,
+    PageUp: 33,
+    PageDown: 34,
+    Semicolon: 186,
+    Equal: 187,
+    Comma: 188,
+    Minus: 189,
+    Period: 190,
+    Slash: 191,
+    Backquote: 192,
+    BracketLeft: 219,
+    Backslash: 220,
+    BracketRight: 221,
+    Quote: 222
+  };
+  const NAMED_KEYS = { ' ': 32, '`': 192, Enter: 13, Tab: 9, Escape: 27, Backspace: 8 };
+
+  /**
+   * EmulatorJS matches keys by keyCode. Some engines leave it 0 on
+   * synthetic events, so fall back to `code`, then `key`.
+   * @param {KeyboardEvent} event
+   * @returns {number}
+   */
+  function keyCodeOf(event) {
+    if (!event) return 0;
+    if (typeof event.keyCode === 'number' && event.keyCode > 0) return event.keyCode;
+    const code = event.code || '';
+    if (NAMED_CODES[code]) return NAMED_CODES[code];
+    let match = /^Key([A-Z])$/.exec(code);
+    if (match) return match[1].charCodeAt(0);
+    match = /^Digit([0-9])$/.exec(code);
+    if (match) return 48 + Number(match[1]);
+    match = /^Numpad([0-9])$/.exec(code);
+    if (match) return 96 + Number(match[1]);
+    match = /^F([0-9]{1,2})$/.exec(code);
+    if (match && Number(match[1]) >= 1 && Number(match[1]) <= 12) return 111 + Number(match[1]);
+    const key = event.key || '';
+    if (NAMED_KEYS[key]) return NAMED_KEYS[key];
+    if (ARROW_KEY_CODE[key]) return ARROW_KEY_CODE[key];
+    if (/^[a-z0-9]$/i.test(key)) return key.toUpperCase().charCodeAt(0);
+    match = /^F([0-9]{1,2})$/.exec(key);
+    if (match && Number(match[1]) >= 1 && Number(match[1]) <= 12) return 111 + Number(match[1]);
+    return 0;
+  }
+
+  function emulatorIsListening(emu) {
+    const fe = emu && emu.frontend;
+    if (fe) {
+      try {
+        if (typeof fe.isRemapping === 'function' && fe.isRemapping()) return true;
+        if (typeof fe.isSettingsMenuOpen === 'function' && fe.isSettingsMenuOpen()) return true;
+        if (typeof fe.isPopupOpen === 'function' && fe.isPopupOpen()) return true;
+      } catch (err) {
+        // The menu is not built yet, so nothing is waiting for a key.
+      }
+    }
+    return (
+      !!emu &&
+      typeof emu.getSettingValue === 'function' &&
+      emu.getSettingValue('keyboardInput') === 'enabled'
+    );
+  }
+
+  /**
+   * True when EmulatorJS should hear this key: its menu is open, it is
+   * waiting for a new binding, or the player already assigned the key.
+   * @param {number} keyCode
+   * @returns {boolean}
+   */
+  function emulatorTakesKey(keyCode) {
+    const emu = window.EJS_emulator;
+    return emulatorIsListening(emu) || controlUsesKey(emu, keyCode);
+  }
+
+  /**
+   * @param {object | undefined} emu
+   * @param {number} keyCode
+   * @returns {boolean}
+   */
+  function controlUsesKey(emu, keyCode) {
+    if (!keyCode || !emu || !emu.controls) return false;
+    for (let player = 0; player < 4; player += 1) {
+      const row = emu.controls[player];
+      if (!row) continue;
+      for (let button = 0; button < 30; button += 1) {
+        const value = row[button] && row[button].value;
+        if (value == null || value === '') continue;
+        if (Number(value) === keyCode) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * @param {KeyboardEvent} event
+   * @returns {number}
+   */
+  function eventKeyCode(event) {
+    return keyCodeOf(event);
+  }
+
+  /**
+   * Which D-pad button this key is bound to, or null when the player gave
+   * that direction a different key. Before the emulator has a map, the
+   * arrow keys are the defaults.
+   * @param {KeyboardEvent} event
+   * @returns {number | null}
+   */
+  function dpadButtonFor(event) {
+    const code = eventKeyCode(event);
+    if (!code) return null;
+    const row =
+      window.EJS_emulator && window.EJS_emulator.controls && window.EJS_emulator.controls[0];
+    const arrows = { 38: 4, 40: 5, 37: 6, 39: 7 };
+    if (!row) return arrows[code] || null;
+    for (const button of [4, 5, 6, 7]) {
+      const value = row[button] && row[button].value;
+      if (value == null || value === '') continue;
+      if (Number(value) === code) return button;
+      const word = String(value).toLowerCase();
+      if (word === 'up arrow' && button === 4 && code === 38) return button;
+      if (word === 'down arrow' && button === 5 && code === 40) return button;
+      if (word === 'left arrow' && button === 6 && code === 37) return button;
+      if (word === 'right arrow' && button === 7 && code === 39) return button;
+    }
+    return null;
+  }
 
   /** Pixels of trackpad travel that push the Dreamcast stick all the way. */
   const TRACKPAD_STICK_FULL = 24;
@@ -893,11 +1135,10 @@
   }
 
   /**
-   * Arrow keys push the left stick on consoles where that stick is how you
-   * walk. EmulatorJS otherwise sends them only to the D-pad. N64 games
-   * ignore that pad, so there the arrows replace it. Dreamcast, PlayStation,
-   * and PSP keep both, since many of their games still move with the pad.
-   * A text field and the buttons outside the picture keep the keys.
+   * The keys bound to the D-pad also push the left stick, on consoles where
+   * that stick is how you walk. The event is left alone, so the emulator's
+   * Control Settings and the D-pad itself still see it. Extra shortcuts can
+   * be turned off from the Keys list.
    */
   function installArrowStick() {
     if (!arrowStickWanted || installArrowStick.installed) return;
@@ -907,19 +1148,15 @@
     const held = new Set();
 
     function push() {
-      const dx =
-        (held.has('ArrowRight') ? TRACKPAD_STICK_FULL : 0) -
-        (held.has('ArrowLeft') ? TRACKPAD_STICK_FULL : 0);
-      const dy =
-        (held.has('ArrowDown') ? TRACKPAD_STICK_FULL : 0) -
-        (held.has('ArrowUp') ? TRACKPAD_STICK_FULL : 0);
+      let dx = 0;
+      let dy = 0;
+      for (const button of held) {
+        const step = DPAD_STICK[button];
+        if (!step) continue;
+        dx += step[0] * TRACKPAD_STICK_FULL;
+        dy += step[1] * TRACKPAD_STICK_FULL;
+      }
       applyTrackpadStick(window.EJS_emulator, dx, dy);
-    }
-
-    function direction(event) {
-      if (event.key && event.key.startsWith('Arrow')) return event.key;
-      if (event.code && event.code.startsWith('Arrow')) return event.code;
-      return null;
     }
 
     function forTheGame(event) {
@@ -935,15 +1172,12 @@
 
     function onKey(event) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const dir = direction(event);
-      if (!dir || !forTheGame(event)) return;
-      const already = held.has(dir);
-      if (event.type === 'keydown') held.add(dir);
-      else held.delete(dir);
-      if (arrowStickReplacesDpad) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
+      if (!siteShortcutsOn() || emulatorIsListening(window.EJS_emulator)) return;
+      const button = dpadButtonFor(event);
+      if (button == null || !forTheGame(event)) return;
+      const already = held.has(button);
+      if (event.type === 'keydown') held.add(button);
+      else held.delete(button);
       if (event.type === 'keydown' && already) return;
       push();
     }
@@ -1818,6 +2052,12 @@
     installTrackpadStick,
     installMouseStickDrag,
     installArrowStick,
+    emulatorTakesKey,
+    siteShortcutsOn,
+    siteKeys,
+    setSiteKey,
+    resetSiteKeys,
+    keyCodeOf,
     patchLegacyGetState,
     persistQuickStates,
     saveQuickState,

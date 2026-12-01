@@ -71,7 +71,7 @@ it('mounts live chat before the play path binds keys', async () => {
   assert.deepEqual(window.__loadedScripts, [], 'play scripts wait for the keyboard guard');
   releaseChat();
   await launching;
-  assert.deepEqual(window.__loadedScripts, ['/emulator/play.js']);
+  assert.deepEqual(window.__loadedScripts, ['/emulator/key-sheet.js', '/emulator/play.js']);
   window.close();
 });
 
@@ -90,7 +90,7 @@ it('starts a Flash game through the lazily loaded play path', async () => {
 
   await window.launchEmulator(new window.Blob(['swf']), 'Game.swf', { tracked: true });
 
-  assert.deepEqual(window.__loadedScripts, ['/emulator/play.js']);
+  assert.deepEqual(window.__loadedScripts, ['/emulator/key-sheet.js', '/emulator/play.js']);
   assert.equal(typeof window.emulatorPlay.play, 'function');
   assert.ok(window.document.getElementById('boot').classList.contains('hidden'));
   assert.ok(window.document.getElementById('game-container').classList.contains('visible'));
@@ -259,7 +259,7 @@ it('shows the keyboard card on a desktop and keeps it off a phone', async () => 
     const window = appWindow(PAGE, { url: 'https://joeheyming.github.io/emulator/dreamcast/' });
     window.matchMedia = (query) => ({ matches: matches(query) });
     window.emulatorEjsMount = { mount() {} };
-    loadClassic(window, 'emulator/consoles.js', 'emulator/play.js');
+    loadClassic(window, 'emulator/consoles.js', 'emulator/key-sheet.js', 'emulator/play.js');
     return window;
   }
 
@@ -280,35 +280,85 @@ it('shows the keyboard card on a desktop and keeps it off a phone', async () => 
   assert.ok(keys);
   assert.equal(keys.parentElement, overlay);
   assert.equal(keys.nextElementSibling.className, 'live-chat');
-  const panel = desktop.document.getElementById('emu-key-help-panel');
-  assert.equal(panel.hidden, true);
-  assert.match(panel.textContent, /A button/);
-  assert.match(panel.textContent, /Tab \/ R/);
-  assert.match(panel.textContent, /Trackpad/);
-  assert.match(panel.textContent, /Fast forward/);
-  assert.match(panel.textContent, /Space/);
-  assert.match(panel.textContent, /Keys list/);
-  const tick = new desktop.KeyboardEvent('keydown', {
-    key: '`',
-    code: 'Backquote',
-    bubbles: true,
-    cancelable: true
-  });
-  desktop.document.body.dispatchEvent(tick);
-  assert.equal(tick.defaultPrevented, true);
-  assert.equal(panel.hidden, false);
-  desktop.document.body.dispatchEvent(
-    new desktop.KeyboardEvent('keydown', {
+  const chip = keys.querySelector('.emu-keys__chip');
+  const sheet = desktop.document.getElementById('emu-key-help-panel');
+  assert.equal(sheet.hidden, true);
+  assert.match(sheet.textContent, /A button/);
+  assert.match(sheet.textContent, /L triggers/);
+  assert.match(sheet.textContent, /Analog stick up/);
+  assert.match(sheet.textContent, /Trackpad/);
+  assert.match(sheet.textContent, /Fast forward/);
+  assert.match(sheet.textContent, /Space/);
+  assert.match(sheet.textContent, /Keys list/);
+  assert.match(sheet.textContent, /Extra shortcuts/);
+
+  const backtick = () => {
+    const event = new desktop.KeyboardEvent('keydown', {
       key: '`',
       code: 'Backquote',
       bubbles: true,
       cancelable: true
-    })
-  );
-  assert.equal(panel.hidden, true);
-  keys.querySelector('.emu-keys__chip').click();
-  assert.equal(panel.hidden, false);
-  assert.equal(keys.querySelector('.emu-keys__chip').getAttribute('aria-expanded'), 'true');
+    });
+    desktop.document.body.dispatchEvent(event);
+    return event;
+  };
+  assert.equal(backtick().defaultPrevented, true);
+  assert.equal(sheet.hidden, false);
+  assert.equal(chip.getAttribute('aria-expanded'), 'true');
+  backtick();
+  assert.equal(sheet.hidden, true);
+
+  // Before the core is up, keys are shown but cannot be changed.
+  chip.click();
+  assert.equal(sheet.hidden, false);
+  assert.equal(sheet.querySelector('[data-bind="button:0"]').disabled, true);
+  assert.match(sheet.textContent, /once the game is running/);
+
+  // A console button writes into EmulatorJS's own key map and saves it.
+  let saves = 0;
+  desktop.EJS_emulator = {
+    started: true,
+    controls: { 0: { 0: { value: 88 }, 8: { value: 90 } }, 1: {}, 2: {}, 3: {} },
+    defaultControllers: { 0: { 0: { value: 'x' }, 8: { value: 'z' } }, 1: {}, 2: {}, 3: {} },
+    setupKeys() {
+      for (const control of Object.values(this.controls[0])) {
+        control.value = String(control.value).toUpperCase().charCodeAt(0);
+      }
+    },
+    saveSettings() {
+      saves += 1;
+    }
+  };
+  Object.assign(desktop.emulatorEjsMount, {
+    siteKeys: () => ({ save: 116, load: 120, fastForward: 32, keysList: 192 }),
+    setSiteKey() {},
+    resetSiteKeys() {},
+    keyCodeOf: (event) => event.keyCode || 0
+  });
+  chip.click();
+  chip.click();
+  const aKey = sheet.querySelector('[data-bind="button:0"]');
+  assert.equal(aKey.disabled, false);
+  assert.equal(aKey.textContent, 'X');
+  aKey.click();
+  assert.equal(sheet.querySelector('[data-bind="button:0"]').textContent, 'Press a key…');
+  const press = new desktop.KeyboardEvent('keydown', { key: 'z', bubbles: true, cancelable: true });
+  Object.defineProperty(press, 'keyCode', { value: 90 });
+  sheet.querySelector('[data-bind="button:0"]').dispatchEvent(press);
+  assert.equal(press.defaultPrevented, true);
+  assert.equal(desktop.EJS_emulator.controls[0][0].value, 90);
+  assert.equal(desktop.EJS_emulator.controls[0][8].value, undefined);
+  assert.equal(saves, 1);
+  assert.equal(sheet.querySelector('[data-bind="button:0"]').textContent, 'Z');
+  assert.match(sheet.textContent, /Took it from B button/);
+
+  sheet.querySelector('#emu-keys-reset').click();
+  assert.equal(desktop.EJS_emulator.controls[0][0].value, 88);
+  assert.equal(desktop.EJS_emulator.controls[0][8].value, 90);
+  assert.equal(saves, 2);
+
+  sheet.querySelector('#emu-keys-done').click();
+  assert.equal(sheet.hidden, true);
   desktop.close();
 
   const phone = boot((query) => query === '(pointer: coarse)' || query === '(any-pointer: coarse)');
@@ -379,7 +429,7 @@ it('keeps the Keys chip readable on a light header', () => {
     join(dirname(fileURLToPath(import.meta.url)), '..', 'emulator/emulator.css'),
     'utf8'
   );
-  const chip = css.slice(css.indexOf('.emu-keys__chip {'), css.indexOf('.emu-keys__panel {'));
+  const chip = css.slice(css.indexOf('.emu-keys__chip {'), css.indexOf('.emu-keys__sheet {'));
   assert.match(chip, /background: var\(--surface-2/);
   assert.match(chip, /color: var\(--success/);
   assert.doesNotMatch(chip, /rgba\(255, 255, 255, 0\.14\)/);
