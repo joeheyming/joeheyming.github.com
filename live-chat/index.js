@@ -7,7 +7,14 @@
  */
 
 import { CONFIG, isConfigured } from './config.js';
-import { fetchTab, isEnabledCell, parseMessages } from './gviz.js';
+import { fetchTab, isEnabledCell, parseMessages, parseReactionEvents } from './gviz.js';
+import {
+  applyReactionEvents,
+  createChatReactions,
+  encodeReactionPayload,
+  ReactionSubmitError,
+  seenReactIds
+} from './reactions.js';
 import { generateNick, loadStoredNick, sanitizeNick, storeNick, validateNick } from './nick.js';
 import {
   assertChatTextSafe,
@@ -285,6 +292,25 @@ export function mountLiveChat(opts = {}) {
     statusEl.classList.toggle('live-chat__status--busy', busy && !!text);
   }
 
+  const reactions = createChatReactions({
+    foldLocally: !configured,
+    submit: async ({ targetId, emoji, delta, reactId }) => {
+      if (!configured) {
+        const msg = messages.find((item) => item.id === targetId);
+        if (!msg) throw new ReactionSubmitError("Couldn't add your reaction — try again");
+        applyReactionEvents([msg], [{ targetId, emoji, delta, reactId }]);
+        saveDemoMessages(room, messages);
+        return;
+      }
+      const name = sanitizeNick(nickInput.value || nick || '');
+      const nickErr = validateNick(name);
+      if (nickErr) throw new ReactionSubmitError(nickErr);
+      await postReaction(targetId, emoji, delta, reactId, name);
+    },
+    setStatus: (msg) => setStatus(msg),
+    onChange: () => renderFeed()
+  });
+
   /** @param {boolean} on @param {string} [label] */
   function setSending(on, label) {
     sending = on;
@@ -338,13 +364,27 @@ export function mountLiveChat(opts = {}) {
     });
   }
 
+  let feedSig = '';
   function renderFeed() {
+    const sig = messages
+      .map(
+        (m) =>
+          `${m.id}\t${m.name}\t${m.message}\t${m.ts}\t${
+            m.hasTime !== false ? 1 : 0
+          }\t${reactions.signature(m)}`
+      )
+      .join('\n');
+    if (sig === feedSig && feed.childElementCount) return;
+    feedSig = sig;
+
     const frag = document.createDocumentFragment();
     for (const m of messages) {
       const hasTime = m.hasTime !== false;
       const row = document.createElement('div');
       row.className = 'live-chat__msg';
       row.dataset.id = m.id;
+      const line = document.createElement('div');
+      line.className = 'live-chat__line';
       const body = document.createElement('div');
       body.className = 'live-chat__body';
       const who = document.createElement('span');
@@ -355,7 +395,7 @@ export function mountLiveChat(opts = {}) {
       text.className = 'live-chat__text';
       text.textContent = m.message;
       body.append(who, document.createTextNode(' '), text);
-      row.append(body);
+      line.append(body);
       const label = formatChatTime(m.ts, { hasTime });
       if (label) {
         const when = document.createElement('time');
@@ -364,8 +404,9 @@ export function mountLiveChat(opts = {}) {
         when.textContent = label;
         const title = formatChatTimeTitle(m.ts, { hasTime });
         if (title) when.title = title;
-        row.append(when);
+        line.append(when);
       }
+      row.append(line, reactions.renderControls(m));
       frag.appendChild(row);
     }
     feed.replaceChildren(frag);
@@ -425,7 +466,10 @@ export function mountLiveChat(opts = {}) {
       // headers=1: a text timestamp column otherwise comes back unlabeled,
       // and every row is dropped because no "message" column is found.
       const table = await fetchTab(CONFIG.messagesTab, { headers: 1 });
-      messages = keepKnownTimes(parseMessages(table, room)).slice(-CONFIG.maxMessagesPerRoom);
+      const incoming = keepKnownTimes(parseMessages(table, room)).slice(-CONFIG.maxMessagesPerRoom);
+      applyReactionEvents(incoming, parseReactionEvents(table, room));
+      reactions.reconcile(seenReactIds(incoming));
+      messages = incoming;
       renderFeed();
     } catch (err) {
       console.warn('Live chat Messages read failed', err);
@@ -459,6 +503,33 @@ export function mountLiveChat(opts = {}) {
    * @param {string} name
    * @param {string} id
    */
+  /**
+   * @param {string} targetId
+   * @param {string} emoji
+   * @param {1|-1} delta
+   * @param {string} reactId
+   * @param {string} name
+   */
+  function postReaction(targetId, emoji, delta, reactId, name) {
+    const payload = encodeReactionPayload(targetId, emoji, delta);
+    if (payload.length > CONFIG.maxMessageChars) {
+      return Promise.reject(new ReactionSubmitError("Couldn't add your reaction — try again"));
+    }
+    const body = new URLSearchParams();
+    body.set(CONFIG.entryIds.uuid, getUuid());
+    body.set(CONFIG.entryIds.room, room);
+    body.set(CONFIG.entryIds.name, name);
+    body.set(CONFIG.entryIds.message, payload);
+    body.set(CONFIG.entryIds.honeypot, honeypot.value || '');
+    body.set(CONFIG.entryIds.id, reactId);
+    return fetch(CONFIG.formActionUrl, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body
+    }).then(() => {});
+  }
+
   function postForm(text, name, id) {
     if (!configured) return;
     const body = new URLSearchParams();
@@ -565,7 +636,9 @@ export function mountLiveChat(opts = {}) {
       uuid: getUuid(),
       room,
       name: nick,
-      message: text
+      message: text,
+      reactions: {},
+      recentReactIds: []
     };
 
     lastSendAt = now;

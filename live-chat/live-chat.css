@@ -108,11 +108,127 @@
 }
 
 .live-chat__msg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  word-break: break-word;
+}
+
+.live-chat__line {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  word-break: break-word;
+}
+
+.live-chat__reacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.live-chat__reacts:not(:has(.live-chat__react)):not(:has(.live-chat__react-tray)) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+
+.live-chat__react,
+.live-chat__react-add,
+.live-chat__react-quick-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(12, 14, 18, 0.72);
+  color: var(--lc-text);
+  border-radius: 999px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.live-chat__react,
+.live-chat__react-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  min-height: 20px;
+  font-size: 11px;
+}
+
+.live-chat__react.is-mine,
+.live-chat__react-quick-btn.is-mine {
+  border-color: rgba(125, 211, 252, 0.75);
+  background: rgba(125, 211, 252, 0.18);
+}
+
+.live-chat__react.is-pending {
+  opacity: 0.55;
+}
+
+.live-chat__react-add {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.live-chat__msg:hover .live-chat__react-add,
+.live-chat__msg:focus-within .live-chat__react-add,
+.live-chat__react-add[aria-expanded='true'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.live-chat__msg:not(:hover):not(:focus-within) .live-chat__react-add[aria-expanded='false'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.live-chat__react-tray {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.live-chat__react-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.live-chat__react-quick-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 14px;
+}
+
+.live-chat__react-custom {
+  width: 100%;
+  border: 1px solid var(--lc-border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--lc-text);
+  padding: 4px 8px;
+  font: inherit;
+  outline: none;
+}
+
+.live-chat__react:focus-visible,
+.live-chat__react-add:focus-visible,
+.live-chat__react-quick-btn:focus-visible,
+.live-chat__react-custom:focus-visible {
+  outline: 2px solid var(--lc-accent);
+  outline-offset: 1px;
 }
 
 .live-chat__body {

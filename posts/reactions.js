@@ -4,7 +4,7 @@
  * the optimistic count, and which emoji this browser already used.
  */
 
-export const QUICK_EMOJI = ['👍', '❤️', '😂', '🎉', '🤔'];
+export const QUICK_EMOJI = ['👍', '👎', '❤️', '😂', '🎉', '🤔'];
 export const MAX_EMOJI_UNITS = 16;
 export const MAX_DISTINCT_REACTIONS = 12;
 export const MAX_RECENT_REACT_IDS = 40;
