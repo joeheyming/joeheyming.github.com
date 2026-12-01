@@ -27,97 +27,18 @@
     return !coarseOnly && !mobileUA;
   }
 
-  function escapeHtml(value) {
-    return String(value).replace(
-      /[&<>"']/g,
-      (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])
-    );
-  }
-
   /**
-   * Keys chip in the top-right cluster, immediately left of Chat. The list
-   * drops down from the chip. Phones never get it.
-   * @param {{ controls?: { label: string, key: string }[] }} cfg
+   * Keys chip in the top-right cluster, immediately left of Chat. It opens
+   * the Keys sheet, where each binding can be changed. Phones never get it.
+   * @param {{ ejsCore?: string, controls?: { label: string, key: string }[] }} cfg
    */
-  /**
-   * True when a listed control already claims this key, so the Keys toggle
-   * must leave it for the game.
-   * @param {{ key?: string }[]} rows
-   * @param {string} token
-   */
-  function keyIsReserved(rows, token) {
-    return rows.some((row) =>
-      String(row.key || '')
-        .split(/\s*\/\s*/)
-        .some((part) => part === token)
-    );
-  }
-
   function mountKeyHelp(cfg) {
     document.getElementById('emu-key-help')?.remove();
-    const rows = Array.isArray(cfg.controls) ? cfg.controls.slice() : [];
-    // Space toggles fast forward. EmulatorJS does not bind that key itself.
-    if (cfg.ejsCore) rows.push({ label: 'Fast forward', key: 'Space' });
-    // Grave accent is unbound in EmulatorJS's default map. Flash games take
-    // whatever keys the movie asks for, so they keep it.
-    const backtickToggles = cfg.player !== 'ruffle' && !keyIsReserved(rows, '`');
-    if (backtickToggles) rows.push({ label: 'Keys list', key: '`' });
+    document.getElementById('emu-key-help-panel')?.remove();
+    const sheet = window.emulatorKeySheet;
     const overlay = document.querySelector('.share-overlay');
-    if (!overlay || !keyboardLikely() || !rows.length) return;
-
-    const root = document.createElement('div');
-    root.id = 'emu-key-help';
-    root.className = 'emu-keys';
-    root.innerHTML =
-      '<button type="button" class="emu-keys__chip" aria-expanded="false" aria-controls="emu-key-help-panel">Keys</button>' +
-      '<div class="emu-keys__panel" id="emu-key-help-panel" hidden>' +
-      '<p class="emu-keys__title">Keyboard</p><ul>' +
-      rows
-        .map((row) => {
-          const button = row.button == null ? '' : ` data-ejs-button="${row.button}"`;
-          return (
-            `<li${button}><span>${escapeHtml(row.label)}</span>` +
-            `<kbd>${escapeHtml(row.key)}</kbd></li>`
-          );
-        })
-        .join('') +
-      '</ul></div>';
-
-    const chip = root.querySelector('.emu-keys__chip');
-    const panel = root.querySelector('.emu-keys__panel');
-    const toggle = () => {
-      const open = panel.hidden;
-      panel.hidden = !open;
-      chip.setAttribute('aria-expanded', open ? 'true' : 'false');
-    };
-    chip.addEventListener('click', toggle);
-    if (backtickToggles) {
-      window.addEventListener(
-        'keydown',
-        (event) => {
-          if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-          if (event.key !== '`' && event.code !== 'Backquote') return;
-          const target = event.target;
-          const tag = target && target.tagName;
-          if (
-            tag === 'INPUT' ||
-            tag === 'TEXTAREA' ||
-            tag === 'SELECT' ||
-            (target && target.isContentEditable)
-          ) {
-            return;
-          }
-          event.preventDefault();
-          event.stopPropagation();
-          toggle();
-        },
-        true
-      );
-    }
-
-    const chat = overlay.querySelector('.live-chat');
-    if (chat) overlay.insertBefore(root, chat);
-    else overlay.prepend(root);
+    if (!sheet || !overlay || !keyboardLikely()) return;
+    sheet.mount(cfg, overlay);
   }
 
   async function unlockGameAudio() {

@@ -197,6 +197,7 @@ describe('emulator SOCD wiring', () => {
       '/emulator/resumes.js',
       '/emulator/socd.js',
       '/emulator/ejs-mount.js',
+      '/emulator/key-sheet.js',
       '/emulator/play.js'
     ]);
     for (const page of ['emulator/index.html', ...landers]) {

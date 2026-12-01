@@ -590,7 +590,7 @@ describe('PSP drag-to-aim', () => {
       cancelable: true
     });
     canvas.dispatchEvent(right);
-    assert.equal(right.defaultPrevented, true);
+    assert.equal(right.defaultPrevented, false);
     assert.equal(calls.find((call) => call[0] === 16)[1], 0x7fff);
 
     calls.length = 0;
@@ -639,6 +639,32 @@ describe('PSP drag-to-aim', () => {
     canvas.dispatchEvent(right);
     assert.equal(right.defaultPrevented, false);
     assert.equal(calls.find((call) => call[0] === 16)[1], 0x7fff);
+    canvas.dispatchEvent(
+      new window.KeyboardEvent('keyup', {
+        key: 'ArrowRight',
+        code: 'ArrowRight',
+        bubbles: true,
+        cancelable: true
+      })
+    );
+
+    calls.length = 0;
+    window.EJS_emulator.controls = { 0: { 7: { value: 68 } } };
+    canvas.dispatchEvent(right);
+    assert.deepEqual(calls, []);
+    const rebound = new window.KeyboardEvent('keydown', {
+      key: 'd',
+      bubbles: true,
+      cancelable: true
+    });
+    Object.defineProperty(rebound, 'keyCode', { value: 68 });
+    canvas.dispatchEvent(rebound);
+    assert.equal(rebound.defaultPrevented, false);
+    assert.equal(calls.find((call) => call[0] === 16)[1], 0x7fff);
+    window.EJS_emulator.frontend = { isRemapping: () => true };
+    calls.length = 0;
+    canvas.dispatchEvent(rebound);
+    assert.deepEqual(calls, []);
 
     const snes = boot('<div id="game"><canvas></canvas></div>');
     mount(snes, 'snes');

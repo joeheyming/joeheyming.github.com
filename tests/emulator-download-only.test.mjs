@@ -422,6 +422,7 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
       '/emulator/resumes.js',
       '/emulator/socd.js',
       '/emulator/ejs-mount.js',
+      '/emulator/key-sheet.js',
       '/emulator/play.js',
       'https://cdn.emulatorjs.org/latest/data/loader.js'
     ]);

@@ -299,7 +299,11 @@ it('loads a zipped Flash game and leaves a file that is not Flash on the boot ca
   await window.launchEmulator(fileIn(window, packed, 'saved.zip'), 'saved.zip', {
     tracked: true
   });
-  assert.deepEqual(window.__loadedScripts, ['/emulator/flash-file.js', '/emulator/play.js']);
+  assert.deepEqual(window.__loadedScripts, [
+    '/emulator/flash-file.js',
+    '/emulator/key-sheet.js',
+    '/emulator/play.js'
+  ]);
   assert.equal(blobs.length, 1);
   assert.equal(String.fromCharCode(...(await bytesOf(window, blobs[0])).slice(0, 3)), 'FWS');
   const current = window.document.querySelector('#emu-breadcrumbs .app-crumb--current');
