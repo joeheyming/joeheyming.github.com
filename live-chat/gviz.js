@@ -1,4 +1,10 @@
 import { CONFIG } from './config.js';
+import {
+  isReactId,
+  isReactionRowMessage,
+  parseReactionPayload,
+  reactionsFromCell
+} from './reactions.js';
 
 /**
  * @param {string} tab
@@ -97,7 +103,9 @@ export function isEnabledCell(v) {
  *   uuid: string,
  *   room: string,
  *   name: string,
- *   message: string
+ *   message: string,
+ *   reactions: Record<string, number>,
+ *   recentReactIds: string[]
  * }} ChatMessage
  */
 
@@ -139,6 +147,7 @@ export function parseMessages(table, room) {
   const iName = colIndex(cols, ['name', 'nick']);
   const iMsg = colIndex(cols, ['message', 'text']);
   const iId = colIndex(cols, ['id', 'msgid']);
+  const iReact = colIndex(cols, ['reactions']);
 
   /** @type {ChatMessage[]} */
   const out = [];
@@ -148,7 +157,7 @@ export function parseMessages(table, room) {
     if (room && roomVal && roomVal !== room) continue;
 
     const message = iMsg >= 0 ? String(row[iMsg] ?? '').trim() : '';
-    if (!message) continue;
+    if (!message || isReactionRowMessage(message)) continue;
 
     const name = iName >= 0 ? String(row[iName] ?? '').trim() : 'Anon';
     const uuid = iUuid >= 0 ? String(row[iUuid] ?? '').trim() : '';
@@ -161,6 +170,7 @@ export function parseMessages(table, room) {
     // Older Apps Script column detection matched "id" inside "uuid".
     const id =
       storedId && storedId !== uuid ? storedId : `${uuid}-${parsedTs}-${message.slice(0, 12)}`;
+    const folded = reactionsFromCell(iReact >= 0 ? row[iReact] : null);
 
     out.push({
       id,
@@ -169,10 +179,39 @@ export function parseMessages(table, room) {
       uuid,
       room: roomVal || room,
       name: name || 'Anon',
-      message
+      message,
+      reactions: folded.reactions,
+      recentReactIds: folded.recentReactIds
     });
   }
 
   out.sort((a, b) => a.ts - b.ts);
   return out;
+}
+
+/**
+ * React rows the sheet has not folded yet. Chat lines stay in parseMessages.
+ * @param {{ cols: string[], rows: unknown[][] }} table
+ * @param {string} room
+ * @returns {Array<{ targetId: string, emoji: string, delta: 1|-1, reactId: string }>}
+ */
+export function parseReactionEvents(table, room) {
+  const { cols, rows } = normalizeTable(table);
+  const iRoom = colIndex(cols, ['room']);
+  const iMsg = colIndex(cols, ['message', 'text']);
+  const iId = colIndex(cols, ['id', 'msgid']);
+
+  /** @type {Array<{ targetId: string, emoji: string, delta: 1|-1, reactId: string }>} */
+  const events = [];
+  for (const row of rows) {
+    const roomVal = iRoom >= 0 ? String(row[iRoom] ?? '').trim() : '';
+    if (roomVal && roomVal.toLowerCase() === 'room') continue;
+    if (room && roomVal && roomVal !== room) continue;
+
+    const payload = parseReactionPayload(iMsg >= 0 ? String(row[iMsg] ?? '').trim() : '');
+    const reactId = iId >= 0 ? String(row[iId] ?? '').trim() : '';
+    if (!payload || !isReactId(reactId)) continue;
+    events.push({ ...payload, reactId });
+  }
+  return events;
 }
