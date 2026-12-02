@@ -188,3 +188,34 @@ describe('chess retention', () => {
     assert.match(script, /var MAX_GAME_ROWS = 300/);
   });
 });
+
+describe('form response store', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+  function fn(src, name) {
+    const start = src.indexOf('function ' + name);
+    assert.notEqual(start, -1, name);
+    const next = src.indexOf('\nfunction ', start + 1);
+    return src.slice(start, next === -1 ? undefined : next);
+  }
+
+  it('clears the Form list from the maintenance path, not only a manual reset', () => {
+    const connect = readFileSync(path.join(root, 'connect/cleanup.local.gs'), 'utf8');
+    const checkboxes = readFileSync(path.join(root, 'checkboxes/apps-script.local.gs'), 'utf8');
+    const posts = readFileSync(path.join(root, 'posts/apps-script.local.gs'), 'utf8');
+
+    assert.match(fn(connect, 'cleanupOldResponses'), /clearFormStore_\(\)/);
+    assert.match(fn(connect, 'clearFormStore_'), /deleteAllResponses\(\)/);
+
+    assert.match(fn(checkboxes, 'compactIfNeeded'), /clearFormStore_\(ss\)/);
+    assert.match(fn(checkboxes, 'clearFormStore_'), /deleteAllResponses\(\)/);
+    assert.match(fn(checkboxes, 'compactResponseLog_'), /dataRows < COMPACT_THRESHOLD_ROWS/);
+
+    assert.match(fn(posts, 'onFormSubmitMaintenance'), /clearFormStore_\(\)/);
+    assert.match(fn(posts, 'runMaintenance'), /clearFormStore_\(\)/);
+    assert.match(fn(posts, 'clearFormStore_'), /deleteAllResponses\(\)/);
+    assert.match(fn(posts, 'publishPublicPosts_'), /PUBLIC_SHEET_ID/);
+    assert.match(fn(posts, 'publishPublicPosts_'), /this workbook is the public sheet/);
+    assert.doesNotMatch(fn(posts, 'publishPublicPosts_'), /Set PUBLIC_SPREADSHEET_ID/);
+  });
+});

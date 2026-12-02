@@ -24,7 +24,9 @@
 // 2. Responses → link a spreadsheet named analytics.
 //    Share the sheet: Anyone with the link → Viewer.
 // 3. Bind a script to the spreadsheet that tallies each form response
-//    into the Counts tab (one row per play), then deletes that row.
+//    into the Counts tab (one row per play), then deletes that row and
+//    the Form's own stored response. Sheets stops syncing a form once
+//    that list passes 100,000; deleting only the sheet rows leaves it.
 // 4. Send → prefilled link. Copy each entry.NNNNNNNN into entryIds.
 //    formActionUrl is https://docs.google.com/forms/d/e/<FORM_ID>/formResponse
 //    sheetId is the spreadsheet id between /spreadsheets/d/ and /edit.
