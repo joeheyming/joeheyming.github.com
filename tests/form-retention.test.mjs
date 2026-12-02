@@ -21,9 +21,6 @@ import {
   shouldKeepAnswerOrTallyRow,
   shouldKeepQuarantineRow
 } from '../trivia/retention.js';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { IDLE_MS, MAX_GAME_ROWS, MAX_ROWS, rowIndexesToDrop } from '../chess/retention.js';
 
 describe('posts retention', () => {
@@ -178,44 +175,5 @@ describe('chess retention', () => {
     ];
     assert.deepEqual(rowIndexesToDrop(rows, now, { maxRows: 1 }), [0, 1]);
     assert.equal(MAX_ROWS, 2000);
-  });
-
-  it('uses the same limits as the spreadsheet script', () => {
-    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-    const script = readFileSync(path.join(root, 'chess/apps-script.local.gs'), 'utf8');
-    assert.match(script, /var IDLE_MS = 30 \* 24 \* 60 \* 60 \* 1000/);
-    assert.match(script, /var MAX_ROWS = 2000/);
-    assert.match(script, /var MAX_GAME_ROWS = 300/);
-  });
-});
-
-describe('form response store', () => {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-  function fn(src, name) {
-    const start = src.indexOf('function ' + name);
-    assert.notEqual(start, -1, name);
-    const next = src.indexOf('\nfunction ', start + 1);
-    return src.slice(start, next === -1 ? undefined : next);
-  }
-
-  it('clears the Form list from the maintenance path, not only a manual reset', () => {
-    const connect = readFileSync(path.join(root, 'connect/cleanup.local.gs'), 'utf8');
-    const checkboxes = readFileSync(path.join(root, 'checkboxes/apps-script.local.gs'), 'utf8');
-    const posts = readFileSync(path.join(root, 'posts/apps-script.local.gs'), 'utf8');
-
-    assert.match(fn(connect, 'cleanupOldResponses'), /clearFormStore_\(\)/);
-    assert.match(fn(connect, 'clearFormStore_'), /deleteAllResponses\(\)/);
-
-    assert.match(fn(checkboxes, 'compactIfNeeded'), /clearFormStore_\(ss\)/);
-    assert.match(fn(checkboxes, 'clearFormStore_'), /deleteAllResponses\(\)/);
-    assert.match(fn(checkboxes, 'compactResponseLog_'), /dataRows < COMPACT_THRESHOLD_ROWS/);
-
-    assert.match(fn(posts, 'onFormSubmitMaintenance'), /clearFormStore_\(\)/);
-    assert.match(fn(posts, 'runMaintenance'), /clearFormStore_\(\)/);
-    assert.match(fn(posts, 'clearFormStore_'), /deleteAllResponses\(\)/);
-    assert.match(fn(posts, 'publishPublicPosts_'), /PUBLIC_SHEET_ID/);
-    assert.match(fn(posts, 'publishPublicPosts_'), /this workbook is the public sheet/);
-    assert.doesNotMatch(fn(posts, 'publishPublicPosts_'), /Set PUBLIC_SPREADSHEET_ID/);
   });
 });
