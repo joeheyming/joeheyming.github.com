@@ -6,9 +6,12 @@
 // hides itself so the boot card just shows the local-file picker.
 //
 // Picking a result plays it in the page and writes `?rom=<name>` so the
-// browser Back button returns to this list. Disc collections marked
-// iaExternalDownload without iaAllowInBrowser (Sega CD, Saturn) open the
-// download handoff instead — those images are too large to stream.
+// browser Back button returns to this list. Each game also has a Download
+// control beside the card. A cartridge is stored in this browser (so a
+// phone that installed the app can play it offline) and handed to the
+// device as a file. Disc collections marked iaExternalDownload without
+// iaAllowInBrowser (Sega CD, Saturn) open the download handoff instead —
+// those images are too large to stream, and their button is a link.
 //
 // Lean-back (TV): cards are focusable with roving tabindex, and search is
 // demoted behind a toggle. The list is inline on the boot card.
@@ -87,6 +90,7 @@ class RomBrowserElement extends HTMLElement {
     const tv = this.isTv;
     const isDisc = !!cfg.iaExternalDownload;
     const downloadOnly = isDisc && !cfg.iaAllowInBrowser;
+    const onPhone = !tv && this._phoneLike();
 
     // All chrome reads from /brand.css through the host page; identity
     // colors (`--accent-bright`, `--accent-gold`) are set on `:root` by
@@ -385,13 +389,19 @@ class RomBrowserElement extends HTMLElement {
           padding: 2px 0 12px;
           align-items: stretch;
         }
+        .rom-tile {
+          display: flex;
+          flex-direction: column;
+          min-width: 0;
+          height: 100%;
+        }
         .rom-card {
           appearance: none;
           display: flex;
           flex-direction: column;
           width: 100%;
           min-width: 0;
-          height: 100%;
+          flex: 1 1 auto;
           margin: 0;
           box-sizing: border-box;
           background: var(--surface-2);
@@ -537,6 +547,36 @@ class RomBrowserElement extends HTMLElement {
           font-size: 0.7rem;
           margin-top: 4px;
         }
+        .rom-download {
+          flex: 0 0 auto;
+          margin-top: 6px;
+          min-height: 32px;
+          padding: 4px 8px;
+          border-radius: 8px;
+          border: 1px solid var(--hairline-strong);
+          background: var(--surface-0);
+          color: var(--text-1);
+          font: inherit;
+          font-size: 0.72rem;
+          font-weight: 700;
+          letter-spacing: 0.02em;
+          text-align: center;
+          text-decoration: none;
+          cursor: pointer;
+        }
+        .rom-download:hover,
+        .rom-download:focus-visible {
+          border-color: var(--accent-bright);
+          background: var(--accent-bright-soft);
+          outline: none;
+        }
+        .rom-download[data-state='saved'] {
+          color: var(--text-2);
+        }
+        .rom-download:disabled {
+          cursor: progress;
+          opacity: 0.7;
+        }
         .play-count {
           color: var(--text-3);
           font-size: 0.7rem;
@@ -567,6 +607,10 @@ class RomBrowserElement extends HTMLElement {
           .rom-info,
           .rom-size {
             display: none;
+          }
+          .rom-download {
+            min-height: 36px;
+            font-size: 0.7rem;
           }
         }`
         }
@@ -619,6 +663,8 @@ class RomBrowserElement extends HTMLElement {
           <p class="library-sub">${
             downloadOnly
               ? 'Download a disc, then load the saved file.'
+              : onPhone
+              ? 'Download a game to keep it on this phone.'
               : 'Pick a game, or load a file you already have.'
           }</p>
         </div>
@@ -1067,6 +1113,8 @@ class RomBrowserElement extends HTMLElement {
     romGrid.className = 'rom-grid';
 
     shown.forEach((rom) => {
+      const tile = document.createElement('div');
+      tile.className = 'rom-tile';
       const romCard = document.createElement('button');
       romCard.type = 'button';
       romCard.className = 'rom-card';
@@ -1111,7 +1159,9 @@ class RomBrowserElement extends HTMLElement {
         frame.after(badge);
       }
       romCard.addEventListener('click', () => this.loadRom(rom, { resume: !!saved }));
-      romGrid.appendChild(romCard);
+      tile.appendChild(romCard);
+      if (!this.isTv && rom.downloadUrl) tile.appendChild(this._downloadControl(rom));
+      romGrid.appendChild(tile);
     });
 
     contentArea.innerHTML = '';
@@ -1153,6 +1203,194 @@ class RomBrowserElement extends HTMLElement {
       this._romListReady = true;
       this.dispatchEvent(new CustomEvent('rom-list-ready', { bubbles: true }));
     }
+
+    this._markSavedRoms(shown);
+  }
+
+  /**
+   * A phone or tablet. The installed app keeps downloaded games in this
+   * browser; a desktop still gets the same button, plus a file.
+   */
+  _phoneLike() {
+    const ua = navigator.userAgent || '';
+    if (/Android|iPhone|iPad|iPod/i.test(ua)) return true;
+    const media = window.matchMedia;
+    if (typeof media !== 'function') return false;
+    try {
+      return media('(pointer: coarse)').matches && !media('(any-pointer: fine)').matches;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  /** Discs and over-cap games leave the browser and download from Archive. */
+  _externalDownload(rom) {
+    const cfg = this.consoleConfig;
+    if (!rom || !rom.downloadUrl) return true;
+    if (cfg && cfg.iaExternalDownload && !cfg.iaAllowInBrowser) return true;
+    return this._tooBigForBrowser(rom);
+  }
+
+  /**
+   * @param {{ title?: string, name?: string, downloadUrl?: string }} rom
+   */
+  _downloadControl(rom) {
+    const name = rom.title || rom.name || 'game';
+    if (this._externalDownload(rom)) {
+      const link = document.createElement('a');
+      link.className = 'rom-download';
+      link.href = rom.downloadUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Download';
+      link.setAttribute('aria-label', `Download ${name}`);
+      return link;
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'rom-download';
+    button.dataset.romUrl = rom.downloadUrl || '';
+    button.textContent = 'Download';
+    button.setAttribute('aria-label', `Download ${name}`);
+    button.addEventListener('click', () => this.downloadRom(rom, button));
+    return button;
+  }
+
+  /**
+   * @param {HTMLButtonElement} button
+   * @param {string} name
+   */
+  _markDownloadSaved(button, name) {
+    if (!button) return;
+    button.disabled = false;
+    button.dataset.state = 'saved';
+    button.textContent = 'Saved';
+    button.setAttribute('aria-label', `Saved on this device, ${name}`);
+  }
+
+  /**
+   * Games already stored for offline play show Saved. Missing hasCached
+   * (the test stub, or a list with no Archive client) leaves the buttons alone.
+   * @param {Array<{ title?: string, name?: string, downloadUrl?: string }>} roms
+   */
+  _markSavedRoms(roms) {
+    const ia = this.iaClient;
+    if (this.isTv || !ia || typeof ia.hasCached !== 'function') return;
+    const generation = (this._savedGeneration = (this._savedGeneration || 0) + 1);
+    const pending = (roms || []).filter(
+      (rom) => rom && rom.downloadUrl && !this._externalDownload(rom)
+    );
+    Promise.all(
+      pending.map(async (rom) => {
+        try {
+          return (await ia.hasCached(rom.downloadUrl)) ? rom : null;
+        } catch (err) {
+          return null;
+        }
+      })
+    ).then((saved) => {
+      if (generation !== this._savedGeneration || !this.shadowRoot) return;
+      const buttons = this.shadowRoot.querySelectorAll('.rom-download[data-rom-url]');
+      for (const rom of saved) {
+        if (!rom || !rom.downloadUrl) continue;
+        for (const button of buttons) {
+          if (button.dataset.romUrl !== rom.downloadUrl) continue;
+          if (button.dataset.state === 'busy') continue;
+          this._markDownloadSaved(button, rom.title || rom.name || 'game');
+        }
+      }
+    });
+  }
+
+  /**
+   * Keep the ROM in this browser, then hand the visitor the file.
+   * The cache is what the installed phone app plays offline. The file
+   * is a best-effort extra so they can also open it somewhere else.
+   * @param {{ title?: string, name?: string, downloadUrl?: string, fileExtension?: string }} rom
+   * @param {HTMLButtonElement} button
+   */
+  async downloadRom(rom, button) {
+    if (!button || button.dataset.state === 'busy') return;
+    const name = rom.title || rom.name || 'game';
+    if (this._externalDownload(rom)) {
+      window.open(rom.downloadUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    button.dataset.state = 'busy';
+    button.disabled = true;
+    button.textContent = 'Saving…';
+    try {
+      const ia = this.iaClient;
+      if (!ia) throw new Error('ROM source unavailable.');
+      const bytes = await ia.loadRom(rom);
+      const cache = window.emulatorRomCache;
+      let stored = false;
+      if (cache && typeof cache.write === 'function' && rom.downloadUrl) {
+        stored = await cache.write(rom.downloadUrl, bytes);
+      }
+      const acquire = window.emulatorRomAcquire;
+      const file =
+        acquire && typeof acquire.fileFromRomBytes === 'function'
+          ? acquire.fileFromRomBytes(bytes, rom)
+          : new File([bytes], `${name}${rom.fileExtension || '.zip'}`);
+      try {
+        await this._offerRomFile(file);
+      } catch (err) {
+        if (!stored) throw err;
+      }
+      if (stored) this._markDownloadSaved(button, name);
+      else {
+        button.disabled = false;
+        button.dataset.state = '';
+        button.textContent = 'Download';
+        button.setAttribute('aria-label', `Download ${name}`);
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        button.disabled = false;
+        button.dataset.state = '';
+        button.textContent = 'Download';
+        return;
+      }
+      console.error('ROM download failed', err);
+      button.disabled = false;
+      button.dataset.state = 'error';
+      button.textContent = 'Try again';
+    }
+  }
+
+  /**
+   * @param {File} file
+   */
+  async _offerRomFile(file) {
+    const payload = { files: [file], title: file.name };
+    const nav = navigator;
+    let shareFiles = false;
+    try {
+      shareFiles =
+        this._phoneLike() &&
+        typeof nav.canShare === 'function' &&
+        nav.canShare(payload) &&
+        typeof nav.share === 'function';
+    } catch (err) {
+      shareFiles = false;
+    }
+    if (shareFiles) {
+      try {
+        await nav.share(payload);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = file.name;
+    this.shadowRoot.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
   async loadRom(rom, options) {

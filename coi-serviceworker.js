@@ -7,6 +7,92 @@ if (typeof window === 'undefined') {
   self.addEventListener('install', () => self.skipWaiting());
   self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
+  // Offline copies for /emulator/ live in this worker. A second worker
+  // scoped at /emulator/ would take the page away from this one and drop
+  // the isolation headers the cores need. Network first; the cache is
+  // only the answer when the network fails.
+  const EMULATOR_CACHE = 'heyming-emulator-v1';
+  const EJS_HOST = 'cdn.emulatorjs.org';
+  const EJS_CAP = 48;
+  const SHELL_FILES = [
+    '/brand.css',
+    '/site.js',
+    '/analytics.js',
+    '/nav.js',
+    '/feedback.js',
+    '/share.js',
+    '/achievements.js',
+    '/proxy.js',
+    '/apps-registry.json'
+  ];
+
+  /**
+   * @param {URL} url
+   * @param {string} clientPath pathname of the page that made the request
+   * @returns {'shell' | 'core' | ''}
+   */
+  function emulatorCacheKind(url, clientPath) {
+    if (!url || url.protocol === 'blob:' || url.protocol === 'data:') return '';
+    if (url.hostname === EJS_HOST && url.pathname.indexOf('/latest/data/') === 0) return 'core';
+    if (url.origin !== self.location.origin) return '';
+    if (url.pathname.indexOf('/emulator/') === 0) return 'shell';
+    if (!clientPath || clientPath.indexOf('/emulator/') !== 0) return '';
+    if (SHELL_FILES.indexOf(url.pathname) !== -1) return 'shell';
+    if (url.pathname.indexOf('/shared/') === 0) return 'shell';
+    return '';
+  }
+  self.emulatorCacheKind = emulatorCacheKind;
+
+  function shellCompanion(pathname) {
+    return SHELL_FILES.indexOf(pathname) !== -1 || pathname.indexOf('/shared/') === 0;
+  }
+
+  function withIsolation(response, request) {
+    if (!response || response.type === 'opaque' || response.type === 'opaqueredirect') {
+      return response;
+    }
+    const headers = new Headers(response.headers);
+    if (request.mode === 'navigate') {
+      headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+      headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
+    } else {
+      headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
+      headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+    }
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: headers
+    });
+  }
+
+  async function clientPathOf(event) {
+    if (!event.clientId || !self.clients || typeof self.clients.get !== 'function') return '';
+    try {
+      const client = await self.clients.get(event.clientId);
+      return client && client.url ? new URL(client.url).pathname : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  async function storeEmulator(cache, request, response, kind) {
+    try {
+      await cache.put(request, response);
+    } catch (_) {
+      return;
+    }
+    if (kind !== 'core') return;
+    const keys = await cache.keys();
+    const cores = [];
+    for (let i = 0; i < keys.length; i += 1) {
+      if (keys[i].url.indexOf(EJS_HOST) !== -1) cores.push(keys[i]);
+    }
+    while (cores.length > EJS_CAP) {
+      await cache.delete(cores.shift());
+    }
+  }
+
   // Header injection strategy:
   //
   //   - Navigation responses (the top-level HTML document): must carry
@@ -39,7 +125,9 @@ if (typeof window === 'undefined') {
       return;
     }
 
-    if (requestURL.origin !== self.location.origin) return;
+    // cdn.emulatorjs.org is the core. Everything else cross-origin stays
+    // untouched so COEP credentialless can fetch it itself.
+    if (requestURL.origin !== self.location.origin && requestURL.hostname !== EJS_HOST) return;
 
     // Never intercept blob: or data: URLs — the browser handles them
     // natively and wrapping their response body in a new Response can
@@ -47,31 +135,44 @@ if (typeof window === 'undefined') {
     if (requestURL.protocol === 'blob:' || requestURL.protocol === 'data:') return;
 
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const newHeaders = new Headers(response.headers);
-
-          if (request.mode === 'navigate') {
-            newHeaders.set('Cross-Origin-Opener-Policy', 'same-origin');
-            newHeaders.set('Cross-Origin-Embedder-Policy', 'credentialless');
-          } else {
-            // Subresources (incl. Worker scripts): embeddable under COEP
-            // credentialless + their own response carries COEP so spawned
-            // Workers inherit an isolated context.
-            newHeaders.set('Cross-Origin-Embedder-Policy', 'credentialless');
-            newHeaders.set('Cross-Origin-Resource-Policy', 'same-origin');
+      (async function () {
+        const sameOrigin = requestURL.origin === self.location.origin;
+        let kind = emulatorCacheKind(requestURL, '');
+        if (!kind && sameOrigin && shellCompanion(requestURL.pathname)) {
+          kind = emulatorCacheKind(requestURL, await clientPathOf(event));
+        }
+        const cacheable = !!kind && !request.headers.has('range');
+        if (!cacheable) {
+          try {
+            return withIsolation(await fetch(request), request);
+          } catch (err) {
+            console.error('[coi-sw] fetch error:', err);
+            return fetch(request);
           }
-
-          return new Response(response.body, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: newHeaders
-          });
-        })
-        .catch((err) => {
+        }
+        const cache = await caches.open(EMULATOR_CACHE);
+        try {
+          const response = await fetch(request);
+          const store =
+            response && response.status !== 206 && (response.type === 'opaque' || response.ok);
+          if (store) {
+            event.waitUntil(storeEmulator(cache, request, response.clone(), kind));
+          }
+          // A rewritten cross-origin response would carry our CORP and the
+          // browser would refuse the EmulatorJS core. Leave CDN bytes as
+          // the network sent them.
+          return sameOrigin ? withIsolation(response, request) : response;
+        } catch (err) {
+          const cached =
+            (await cache.match(request)) ||
+            (request.mode === 'navigate'
+              ? await cache.match(request, { ignoreSearch: true })
+              : undefined);
+          if (cached) return sameOrigin ? withIsolation(cached, request) : cached;
           console.error('[coi-sw] fetch error:', err);
           return fetch(request);
-        })
+        }
+      })()
     );
   });
 } else {

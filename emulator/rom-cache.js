@@ -6,8 +6,10 @@
   'use strict';
 
   const DB_NAME = 'heyming-emulator-roms';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const STORE = 'roms';
+  // URLs only, so the game list can show Saved without reading ROM bytes.
+  const META = 'meta';
   const CAP = 256 * 1024 * 1024;
   const DIRECT_HEADER_MS = 4000;
 
@@ -45,9 +47,31 @@
         return;
       }
       const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
+      req.onupgradeneeded = (event) => {
         const db = req.result;
-        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'url' });
+        const creatingStore = !db.objectStoreNames.contains(STORE);
+        if (creatingStore) db.createObjectStore(STORE, { keyPath: 'url' });
+        if (!db.objectStoreNames.contains(META)) {
+          const meta = db.createObjectStore(META, { keyPath: 'url' });
+          // A v1 database already holds ROMs. Copy their keys once so the
+          // list can mark them Saved without pulling the bytes into memory.
+          if (!creatingStore && event.oldVersion >= 1) {
+            const roms = event.target.transaction.objectStore(STORE);
+            roms.openCursor().onsuccess = (cursorEvent) => {
+              const cursor = cursorEvent.target.result;
+              if (!cursor) return;
+              const row = cursor.value;
+              if (row && row.url) {
+                meta.put({
+                  url: row.url,
+                  size: row.size || (row.bytes && row.bytes.byteLength) || 0,
+                  savedAt: row.savedAt || 0
+                });
+              }
+              cursor.continue();
+            };
+          }
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -114,15 +138,21 @@
         }));
       const plan = planEviction(entries, bytes.byteLength, CAP);
       if (!plan.store) return false;
-      const tx = db.transaction(STORE, 'readwrite');
+      const savedAt = Date.now();
+      const tx = db.transaction([STORE, META], 'readwrite');
       const store = tx.objectStore(STORE);
-      for (const dropKey of plan.drop) store.delete(dropKey);
+      const meta = tx.objectStore(META);
+      for (const dropKey of plan.drop) {
+        store.delete(dropKey);
+        meta.delete(dropKey);
+      }
       store.put({
         url: key,
         bytes,
         size: bytes.byteLength,
-        savedAt: Date.now()
+        savedAt
       });
+      meta.put({ url: key, size: bytes.byteLength, savedAt });
       await new Promise((resolve, reject) => {
         tx.oncomplete = () => resolve(undefined);
         tx.onerror = () => reject(tx.error);
@@ -131,6 +161,29 @@
       return true;
     } catch (err) {
       console.warn('ROM cache write failed', err);
+      return false;
+    } finally {
+      if (db) db.close();
+    }
+  }
+
+  /**
+   * True when this browser already kept the ROM for offline play.
+   * Reads the key index only, not the bytes.
+   * @param {string} url
+   * @returns {Promise<boolean>}
+   */
+  async function has(url) {
+    const key = String(url || '');
+    if (!key) return false;
+    let db;
+    try {
+      db = await openDb();
+      if (!db.objectStoreNames.contains(META)) return false;
+      const row = await requestDone(db.transaction(META, 'readonly').objectStore(META).get(key));
+      return !!(row && row.url);
+    } catch (err) {
+      console.warn('ROM cache lookup failed', err);
       return false;
     } finally {
       if (db) db.close();
@@ -288,6 +341,7 @@
     planEviction,
     read,
     write,
+    has,
     fetchDirect,
     paintProgress,
     loadThroughCache
