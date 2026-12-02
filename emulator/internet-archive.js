@@ -473,6 +473,17 @@
     }
 
     /**
+     * Whether this browser already stored the ROM for offline play.
+     * @param {string} url
+     * @returns {Promise<boolean>}
+     */
+    async hasCached(url) {
+      const cache = await ensureRomCache();
+      if (!cache || typeof cache.has !== 'function') return false;
+      return cache.has(url);
+    }
+
+    /**
      * Binary fetch. The /emulator/ shell calls this for Play in browser
      * (cartridges, and discs that set iaAllowInBrowser). Sega CD and Saturn
      * stay on the download handoff. /flash/ uses the same path for .swf files.

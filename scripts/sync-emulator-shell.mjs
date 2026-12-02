@@ -190,6 +190,9 @@ function landerHtml(cfg) {
     <meta name="twitter:image" content="${preview}" />
 
     <link rel="canonical" href="${canonical}" />
+    <link rel="manifest" href="/emulator/manifest.json" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Emulator" />
 
     <link
       rel="icon"

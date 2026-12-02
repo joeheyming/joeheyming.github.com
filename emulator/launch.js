@@ -1506,6 +1506,27 @@
   window.emulatorPushRomQuery = pushRomQuery;
   window.emulatorClearRomQuery = clearRomQuery;
 
+  // Phones get the same install button Play uses. The manifest link in
+  // the page head is what makes the browser willing to install.
+  function mountInstallPrompt() {
+    if (window.self !== window.top) return;
+    let mobile = false;
+    try {
+      mobile =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+    } catch (err) {
+      mobile = false;
+    }
+    if (!mobile || !document.head) return;
+    if (document.querySelector('script[data-emulator-install]')) return;
+    const script = document.createElement('script');
+    script.src = '/emulator/install-prompt.js';
+    script.defer = true;
+    script.dataset.emulatorInstall = '1';
+    document.head.appendChild(script);
+  }
+
   ready(() => {
     window.addEventListener('emulator-gamepad-change', refreshGamepadBanner);
 
@@ -1514,6 +1535,7 @@
       return;
     }
 
+    mountInstallPrompt();
     void mountEmulatorChat();
 
     const cfg = window.getEmulatorConsole && window.getEmulatorConsole();

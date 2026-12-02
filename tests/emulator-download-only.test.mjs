@@ -77,7 +77,7 @@ const ROMS = [
  * @returns {{ loadRomCalls: number, listCalls: number }}
  */
 function stubIaClient(window) {
-  const spy = { loadRomCalls: 0, listCalls: 0 };
+  const spy = { loadRomCalls: 0, listCalls: 0, cached: new Set() };
   window.InternetArchiveRoms = function StubIa() {
     this.fetchRomList = async () => {
       spy.listCalls += 1;
@@ -87,6 +87,7 @@ function stubIaClient(window) {
       spy.loadRomCalls += 1;
       return new Uint8Array([1, 2, 3, 4]);
     };
+    this.hasCached = async (url) => spy.cached.has(String(url));
     this.clearListCache = () => {};
   };
   return spy;
@@ -139,6 +140,8 @@ describe('rom-browser hands off downloads instead of loading ROMs', () => {
     launched = [];
     pushed = [];
     filePickerClicks = 0;
+    window.emulatorRomCache = undefined;
+    window.document.documentElement.dataset.mode = 'web';
     window.launchEmulator = (source, name) => launched.push(name);
     window.emulatorPushRomQuery = (rom) => pushed.push(rom.name);
     window.document.querySelectorAll('rom-browser').forEach((el) => el.remove());
@@ -286,6 +289,90 @@ describe('rom-browser hands off downloads instead of loading ROMs', () => {
     assert.equal(ia.loadRomCalls, 1);
     assert.deepEqual(launched, ['Metroid.zip']);
     assert.equal(el.shadowRoot.querySelector('.external-download'), null);
+  });
+
+  it('puts a download button beside each game and saves a cartridge without launching it', async () => {
+    const el = await mountBrowser(NES_CFG);
+    const tiles = el.shadowRoot.querySelectorAll('.rom-tile');
+    assert.equal(tiles.length, ROMS.length);
+    const tile = tiles[0];
+    const button = tile.querySelector('.rom-download');
+    assert.equal(button.tagName, 'BUTTON');
+    assert.equal(button.textContent, 'Download');
+    assert.equal(button.getAttribute('aria-label'), 'Download Metroid');
+    assert.equal(tile.querySelector('.rom-card').contains(button), false);
+
+    const downloads = [];
+    window.emulatorRomCache = {
+      write: async () => true
+    };
+    window.URL.createObjectURL = () => 'blob:metroid';
+    window.URL.revokeObjectURL = () => {};
+    const proto = window.HTMLAnchorElement.prototype;
+    const origClick = proto.click;
+    proto.click = function () {
+      if (this.download) downloads.push(this.download);
+    };
+
+    try {
+      button.click();
+      for (let i = 0; i < 10 && button.textContent !== 'Saved'; i += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 0));
+      }
+    } finally {
+      proto.click = origClick;
+    }
+
+    assert.equal(ia.loadRomCalls, 1);
+    assert.deepEqual(launched, []);
+    assert.deepEqual(pushed, []);
+    assert.deepEqual(downloads, ['Metroid.zip']);
+    assert.equal(button.dataset.state, 'saved');
+    assert.equal(button.getAttribute('aria-label'), 'Saved on this device, Metroid');
+  });
+
+  it('marks a game the browser already kept', async () => {
+    ia.cached.add(ROMS[1].downloadUrl);
+    const el = await mountBrowser(NES_CFG);
+    for (let i = 0; i < 10; i += 1) {
+      const saved = el.shadowRoot.querySelector('.rom-download[data-state="saved"]');
+      if (saved) {
+        assert.match(saved.getAttribute('aria-label'), /Zelda/);
+        assert.equal(el.shadowRoot.querySelectorAll('.rom-download[data-state="saved"]').length, 1);
+        return;
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    }
+    assert.fail('saved badge did not appear');
+  });
+
+  it('links each disc at its Archive file instead of fetching it', async () => {
+    const el = await mountBrowser(SEGACD_CFG);
+    const links = el.shadowRoot.querySelectorAll('.rom-download');
+    assert.equal(links.length, ROMS.length);
+    assert.equal(links[0].tagName, 'A');
+    assert.equal(links[0].getAttribute('target'), '_blank');
+    assert.match(links[0].getAttribute('href'), /Metroid\.zip$/);
+    assert.equal(ia.loadRomCalls, 0);
+    assert.equal(el.shadowRoot.querySelector('.rom-download[data-rom-url]'), null);
+  });
+
+  it('tells a phone that download keeps the game on the device', async () => {
+    const orig = window.RomBrowserElement.prototype._phoneLike;
+    window.RomBrowserElement.prototype._phoneLike = () => true;
+    try {
+      const el = await mountBrowser(NES_CFG);
+      assert.match(el.shadowRoot.querySelector('.library-sub').textContent, /this phone/);
+    } finally {
+      window.RomBrowserElement.prototype._phoneLike = orig;
+    }
+  });
+
+  it('leaves the download control off the TV grid', async () => {
+    window.document.documentElement.dataset.mode = 'tv';
+    const el = await mountBrowser(NES_CFG);
+    assert.equal(el.shadowRoot.querySelector('.rom-download'), null);
+    assert.equal(el.shadowRoot.querySelectorAll('.rom-card').length, ROMS.length);
   });
 
   it('keeps the download handoff for disc-sized collections', async () => {
