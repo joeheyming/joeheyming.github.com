@@ -6,7 +6,7 @@
 // path in launch.js against a stub IA client whose loadRom() records any
 // call. BIOS auto-fetch (emulator/bios.js) is a separate path and untouched.
 
-import { describe, it, before, beforeEach } from 'node:test';
+import { describe, it, before, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -77,12 +77,21 @@ const ROMS = [
  * @returns {{ loadRomCalls: number, listCalls: number }}
  */
 function stubIaClient(window) {
-  const spy = { loadRomCalls: 0, listCalls: 0, cached: new Set() };
+  const spy = {
+    loadRomCalls: 0,
+    listCalls: 0,
+    cached: new Set(),
+    /** @type {object[]} */
+    saved: [],
+    listFails: false
+  };
   window.InternetArchiveRoms = function StubIa() {
     this.fetchRomList = async () => {
       spy.listCalls += 1;
+      if (spy.listFails) throw new Error('unreachable');
       return ROMS.map((rom) => ({ ...rom }));
     };
+    this.listSaved = async () => spy.saved.map((rom) => ({ ...rom }));
     this.loadRom = async () => {
       spy.loadRomCalls += 1;
       return new Uint8Array([1, 2, 3, 4]);
@@ -368,6 +377,89 @@ describe('rom-browser hands off downloads instead of loading ROMs', () => {
     }
   });
 
+  describe('with no connection', () => {
+    const SAVED = {
+      name: 'Metroid',
+      title: 'Metroid',
+      description: 'Metroid',
+      downloadUrl: 'https://archive.org/download/NintendoEntertainmentSystem/Metroid.zip',
+      fileExtension: '.zip',
+      size: '128 KB',
+      saved: true
+    };
+
+    /** @param {boolean} offline */
+    function setOffline(offline) {
+      if (offline) {
+        Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false });
+      } else {
+        delete window.navigator.onLine;
+      }
+    }
+
+    async function until(ready, label) {
+      for (let i = 0; i < 20; i += 1) {
+        if (ready()) return;
+        await new Promise((resolve) => window.setTimeout(resolve, 0));
+      }
+      assert.fail(label);
+    }
+
+    afterEach(() => setOffline(false));
+
+    it('lists the games saved on this device instead of asking the network', async () => {
+      ia.saved = [SAVED];
+      setOffline(true);
+      const el = await mountBrowser(NES_CFG);
+
+      assert.equal(ia.listCalls, 0, 'offline must not wait on the live list');
+      const cards = el.shadowRoot.querySelectorAll('.rom-card');
+      assert.equal(cards.length, 1);
+      assert.match(el.shadowRoot.querySelector('.library-sub').textContent, /offline/i);
+      assert.equal(el.shadowRoot.querySelector('.rom-art'), null, 'no remote box art offline');
+      assert.ok(el.shadowRoot.querySelector('.rom-art-placeholder'));
+
+      cards[0].click();
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      assert.deepEqual(launched, ['Metroid.zip']);
+    });
+
+    it('says so when nothing is saved yet, and offers a file instead', async () => {
+      setOffline(true);
+      const el = await mountBrowser(NES_CFG);
+      assert.equal(ia.listCalls, 0);
+      assert.equal(el.shadowRoot.querySelectorAll('.rom-card').length, 0);
+      const message = el.shadowRoot.querySelector('.error');
+      assert.match(message.textContent, /offline/i);
+      assert.ok(message.querySelector('[data-action="load-local"]'));
+    });
+
+    it('falls back to saved games when the library cannot be reached', async () => {
+      ia.saved = [SAVED];
+      ia.listFails = true;
+      const el = await mountBrowser(NES_CFG);
+      assert.equal(el.shadowRoot.querySelectorAll('.rom-card').length, 1);
+      assert.match(el.shadowRoot.querySelector('.library-sub').textContent, /saved on this device/);
+    });
+
+    it('loads the full list again once the connection returns', async () => {
+      ia.saved = [SAVED];
+      setOffline(true);
+      const el = await mountBrowser(NES_CFG);
+      const subtitle = el.shadowRoot.querySelector('.library-sub');
+      assert.equal(el.shadowRoot.querySelectorAll('.rom-card').length, 1);
+
+      setOffline(false);
+      window.dispatchEvent(new window.Event('online'));
+      await until(
+        () => el.shadowRoot.querySelectorAll('.rom-card').length === ROMS.length,
+        'full list after reconnecting'
+      );
+      assert.equal(ia.listCalls, 1);
+      assert.doesNotMatch(subtitle.textContent, /offline/i);
+    });
+  });
+
   it('leaves the download control off the TV grid', async () => {
     window.document.documentElement.dataset.mode = 'tv';
     const el = await mountBrowser(NES_CFG);
@@ -402,11 +494,16 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
   /**
    * Boot launch.js against a lander URL and let its COI/WASM settle chain run.
    * @param {string} url
+   * @param {{ offline?: boolean, saved?: object[] }} [opts]
    */
-  async function bootShell(url) {
+  async function bootShell(url, opts) {
     window = appWindow(PAGE, { url });
+    if (opts && opts.offline) {
+      Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false });
+    }
     loadClassic(window, 'emulator/consoles.js', 'emulator/rom-acquire.js');
     ia = stubIaClient(window);
+    if (opts && opts.saved) ia.saved = opts.saved;
     loadClassic(window, 'emulator/launch.js');
 
     launched = [];
@@ -427,6 +524,37 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
     assert.equal(ia.loadRomCalls, 1, 'deep link should fetch the ROM bytes');
     assert.deepEqual(launched, ['Zelda.zip']);
     assert.equal(window.document.querySelector('.deeplink-handoff'), null);
+  });
+
+  it('starts a saved game from the device when there is no connection', async () => {
+    await bootShell('https://x/emulator/nes/?rom=Zelda', {
+      offline: true,
+      saved: [{ ...ROMS[1], saved: true }]
+    });
+
+    assert.equal(ia.listCalls, 0, 'offline must not wait on the live list');
+    assert.equal(ia.loadRomCalls, 1);
+    assert.deepEqual(launched, ['Zelda.zip']);
+    window.close();
+  });
+
+  it('turns a console photo that fails to load into the console emoji', async () => {
+    await bootShell('https://x/emulator/nes/');
+    const photo = window.document.querySelector('#brand img.brand-logo');
+    assert.ok(photo, 'the boot card shows the console photo when online');
+    photo.dispatchEvent(new window.Event('error'));
+    assert.equal(window.document.querySelector('#brand img.brand-logo'), null);
+    const stand = window.document.querySelector('#brand span.brand-logo');
+    assert.ok(stand);
+    assert.equal(stand.textContent, window.EMULATOR_CONSOLES.nes.emoji);
+    window.close();
+  });
+
+  it('does not ask for console photos while offline', async () => {
+    await bootShell('https://x/emulator/nes/', { offline: true });
+    assert.equal(window.document.querySelector('#brand img.brand-logo'), null);
+    assert.ok(window.document.querySelector('#brand span.brand-logo'));
+    window.close();
   });
 
   it('shows a cartridge screen while a deep-linked ROM is still downloading', async () => {

@@ -67,9 +67,20 @@ class RomBrowserElement extends HTMLElement {
   connectedCallback() {
     this.render();
     this.init();
+    // Back online while the list shows only saved games: load the full list.
+    this._onOnline = () => {
+      if (!this._offlineList) return;
+      this._offlineList = false;
+      this._restoreSubtitle();
+      this._bustListCache();
+      this.allRoms = [];
+      this.loadAllRoms();
+    };
+    window.addEventListener('online', this._onOnline);
   }
 
   disconnectedCallback() {
+    if (this._onOnline) window.removeEventListener('online', this._onOnline);
     if (this._onTitleScroll) window.removeEventListener('scroll', this._onTitleScroll, true);
     if (this._romLoadController) this._romLoadController.abort();
     this.closeBrowser();
@@ -880,8 +891,80 @@ class RomBrowserElement extends HTMLElement {
     if (this.iaClient) this.iaClient.clearListCache();
   }
 
+  /** True when the browser knows it has no connection. */
+  _isOffline() {
+    return typeof navigator !== 'undefined' && navigator.onLine === false;
+  }
+
+  /** The subtitle the list opened with, before an offline note replaced it. */
+  _restoreSubtitle() {
+    const sub = this.shadowRoot && this.shadowRoot.querySelector('.library-sub');
+    if (sub && this._subtitleText != null) sub.textContent = this._subtitleText;
+  }
+
+  /**
+   * Show the games saved on this device. The live list needs the network,
+   * so with no connection this is the list: a saved game opens from the
+   * browser's own copy.
+   * @param {HTMLElement} contentArea
+   * @param {string} note
+   * @returns {Promise<boolean>} true when saved games were shown
+   */
+  async _showSavedList(contentArea, note) {
+    const ia = this.iaClient;
+    let saved = [];
+    try {
+      saved = ia && typeof ia.listSaved === 'function' ? await ia.listSaved() : [];
+    } catch (err) {
+      saved = [];
+    }
+    const sub = this.shadowRoot.querySelector('.library-sub');
+    if (sub && this._subtitleText == null) this._subtitleText = sub.textContent;
+    if (!saved.length) return false;
+    this._offlineList = true;
+    this.allRoms = saved;
+    this.filteredRoms = [...saved];
+    if (sub) sub.textContent = note;
+    this.renderRoms(this.filteredRoms);
+    return true;
+  }
+
+  /**
+   * No connection and nothing saved. Say so, and say what to do.
+   * @param {HTMLElement} contentArea
+   */
+  _showOfflineEmpty(contentArea) {
+    this._offlineList = true;
+    contentArea.innerHTML =
+      '<div class="error">You’re offline.' +
+      '<div class="error-detail">Games you play while connected are saved on this device and ' +
+      'show up here. You can also load a game file you already have.</div>' +
+      '<div class="error-actions">' +
+      '<button type="button" class="primary" data-action="retry-list">Try again</button>' +
+      '<button type="button" data-action="load-local">Load a file</button>' +
+      '</div></div>';
+    contentArea.querySelector('[data-action="retry-list"]')?.addEventListener('click', () => {
+      this._offlineList = false;
+      this._bustListCache();
+      this.allRoms = [];
+      this.loadAllRoms();
+    });
+    contentArea.querySelector('[data-action="load-local"]')?.addEventListener('click', () => {
+      if (typeof window.openEmulatorRomPicker === 'function') window.openEmulatorRomPicker();
+      else document.getElementById('romFileInput')?.click();
+    });
+  }
+
   async loadAllRoms() {
     const contentArea = this.shadowRoot.getElementById('contentArea');
+    if (this._isOffline()) {
+      const shown = await this._showSavedList(
+        contentArea,
+        'You’re offline. Showing games saved on this device.'
+      );
+      if (!shown) this._showOfflineEmpty(contentArea);
+      return;
+    }
     contentArea.innerHTML =
       '<div class="loading">Loading ROM collection…' +
       '<div class="loading-hint">This can take a minute on slow connections.</div></div>';
@@ -943,6 +1026,11 @@ class RomBrowserElement extends HTMLElement {
       this.renderRoms(this.filteredRoms);
     } catch (error) {
       console.error('Error loading ROMs:', error);
+      const shown = await this._showSavedList(
+        contentArea,
+        'Can’t reach the game library. Showing games saved on this device.'
+      );
+      if (shown) return;
       contentArea.innerHTML =
         '<div class="error">Could not load the game list.' +
         '<div class="error-detail">Try again in a moment.</div>' +
@@ -1009,11 +1097,14 @@ class RomBrowserElement extends HTMLElement {
     const fallback = resolve ? resolve(systems, rom && rom.name) : [];
     const direct = rom && typeof rom.thumbnailUrl === 'string' ? rom.thumbnailUrl : '';
     const ordered = direct ? [direct].concat(fallback.filter((url) => url !== direct)) : fallback;
-    const urls =
+    const remote =
       acquire && typeof acquire.withThumbnailMirrors === 'function'
         ? acquire.withThumbnailMirrors(ordered)
         : ordered;
     const savedShot = typeof shot === 'string' && shot.startsWith('data:image/') ? shot : '';
+    // Offline, remote box art cannot load. Keep the titled stand-in rather
+    // than a run of broken-image errors. A quick-save screenshot is local.
+    const urls = this._isOffline() ? [] : remote;
     if (!urls.length && !savedShot) return null;
 
     const img = document.createElement('img');
@@ -1326,7 +1417,12 @@ class RomBrowserElement extends HTMLElement {
       const cache = window.emulatorRomCache;
       let stored = false;
       if (cache && typeof cache.write === 'function' && rom.downloadUrl) {
-        stored = await cache.write(rom.downloadUrl, bytes);
+        stored = await cache.write(rom.downloadUrl, bytes, {
+          title: rom.title,
+          name: rom.name,
+          fileExtension: rom.fileExtension,
+          consoleId: this.consoleId || ''
+        });
       }
       const acquire = window.emulatorRomAcquire;
       const file =

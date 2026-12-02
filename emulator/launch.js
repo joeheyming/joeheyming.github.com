@@ -193,16 +193,41 @@
     );
   }
 
-  /** Console photo when the registry has one; emoji otherwise (Flash). */
+  /**
+   * Console photo when the registry has one; emoji otherwise (Flash), and
+   * while offline, when the photo's host cannot answer.
+   */
   function logoHtml(cfg, kind) {
     const emoji = (cfg && cfg.emoji) || '🎮';
-    if (!cfg || !cfg.logo) {
+    if (!cfg || !cfg.logo || navigator.onLine === false) {
       const cls = kind === 'picker' ? 'picker-emoji' : 'brand-logo';
       return `<span class="${cls}">${emoji}</span>`;
     }
     const cls = kind === 'picker' ? 'picker-logo' : 'brand-logo';
-    return `<img class="${cls}" src="${escapeHtml(cfg.logo)}" alt="" width="320" height="180" />`;
+    return `<img class="${cls}" data-emoji="${escapeHtml(emoji)}" src="${escapeHtml(
+      cfg.logo
+    )}" alt="" width="320" height="180" />`;
   }
+
+  // A console photo that fails to load (offline, or its host is down) turns
+  // into the console's emoji. Image errors do not bubble, so listen in the
+  // capture phase. This runs before the pages' own images are parsed, so it
+  // also covers the static photo in each console page.
+  document.addEventListener(
+    'error',
+    (event) => {
+      const img = event.target;
+      if (!img || img.tagName !== 'IMG' || !img.matches('img.brand-logo, img.picker-logo')) return;
+      const cfg = window.getEmulatorConsole && window.getEmulatorConsole();
+      const emoji = img.dataset.emoji || (cfg && cfg.emoji) || '🎮';
+      const stand = document.createElement('span');
+      stand.className = img.classList.contains('picker-logo') ? 'picker-emoji' : 'brand-logo';
+      stand.textContent = emoji;
+      stand.setAttribute('aria-hidden', 'true');
+      img.replaceWith(stand);
+    },
+    true
+  );
 
   function hexToRgba(hex, alpha) {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex);
@@ -1304,9 +1329,37 @@
    * @returns {Promise<object[]>}
    */
   async function listRoms(cfg) {
-    const sheet = window.emulatorGamesSheet;
     const acquire = romAcquire();
     const ia = acquire && acquire.createIaClient(cfg);
+    // The live list needs the network. Without it, a game this device
+    // already saved can still be found and played.
+    const saved = async () => {
+      try {
+        return ia && typeof ia.listSaved === 'function' ? await ia.listSaved() : [];
+      } catch (err) {
+        return [];
+      }
+    };
+    if (navigator.onLine === false) {
+      const offline = await saved();
+      if (offline.length) return offline;
+    }
+    try {
+      return await listLiveRoms(cfg, ia);
+    } catch (err) {
+      const offline = await saved();
+      if (offline.length) return offline;
+      throw err;
+    }
+  }
+
+  /**
+   * @param {object} cfg
+   * @param {{ fetchRomList: () => Promise<object[]> } | null} ia
+   * @returns {Promise<object[]>}
+   */
+  async function listLiveRoms(cfg, ia) {
+    const sheet = window.emulatorGamesSheet;
     if (sheet && typeof sheet.isConfigured === 'function' && sheet.isConfigured()) {
       try {
         const roms = await sheet.loadConsoleGames(cfg.id, {

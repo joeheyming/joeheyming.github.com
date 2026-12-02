@@ -130,6 +130,48 @@ describe('ROM byte cache', () => {
     };
     assert.equal(await cache().fetchDirect('https://example.com/a.nes', {}), null);
   });
+
+  it('lists a console’s saved games, including ones saved before titles were recorded', () => {
+    const gb = 'https://archive.org/download/theentiregameboycollection';
+    const rows = [
+      // Saved by this build: carries its console and title.
+      {
+        url: `${gb}/Tetris%20(W)%20(V1.1).zip`,
+        size: 2097152,
+        title: 'Tetris (W) (V1.1)',
+        consoleId: 'gb'
+      },
+      // Saved by the previous build: URL and size only.
+      { url: `${gb}/Pokemon%20Red.zip`, size: 307200 },
+      // Another console's game, with and without a recorded console.
+      {
+        url: 'https://archive.org/download/nes-collection/Zelda.zip',
+        size: 1024,
+        consoleId: 'nes'
+      },
+      { url: 'https://archive.org/download/nes-collection/Metroid.zip', size: 1024 }
+    ];
+    const saved = cache().savedForConsole(rows, { consoleId: 'gb', baseUrls: [gb] });
+    assert.deepEqual(
+      [...saved].map((rom) => rom.title),
+      ['Pokemon Red', 'Tetris (W) (V1.1)']
+    );
+    const red = saved.find((rom) => rom.title === 'Pokemon Red');
+    assert.equal(red.name, 'Pokemon Red');
+    assert.equal(red.fileExtension, '.zip');
+    assert.equal(red.size, '300 KB');
+    assert.equal(red.downloadUrl, `${gb}/Pokemon%20Red.zip`);
+    assert.equal(saved.find((rom) => rom.title.startsWith('Tetris')).size, '2.0 MB');
+  });
+
+  it('names a raw ROM from its file name and keeps its extension', () => {
+    const rom = cache().savedRomFromRow({
+      url: 'https://archive.org/download/GameBoyColor/Link%27s%20Awakening%20DX.gbc',
+      size: 1048576
+    });
+    assert.equal(rom.title, "Link's Awakening DX");
+    assert.equal(rom.fileExtension, '.gbc');
+  });
 });
 
 describe('weaker hardware and earlier core load', () => {

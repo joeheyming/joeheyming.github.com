@@ -163,11 +163,10 @@ if (typeof window === 'undefined') {
           // the network sent them.
           return sameOrigin ? withIsolation(response, request) : response;
         } catch (err) {
+          // Offline only. A page or a core file asked for with a different
+          // ?v= or ?rom= than the copy on hand is still the right file.
           const cached =
-            (await cache.match(request)) ||
-            (request.mode === 'navigate'
-              ? await cache.match(request, { ignoreSearch: true })
-              : undefined);
+            (await cache.match(request)) || (await cache.match(request, { ignoreSearch: true }));
           if (cached) return sameOrigin ? withIsolation(cached, request) : cached;
           console.error('[coi-sw] fetch error:', err);
           return fetch(request);
