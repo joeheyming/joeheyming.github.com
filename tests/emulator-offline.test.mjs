@@ -137,6 +137,17 @@ describe('emulator offline cache inside the isolation worker', () => {
     assert.equal(offline.headers.get('cross-origin-opener-policy'), 'same-origin');
   });
 
+  it('serves a cached EmulatorJS file when only its ?v= differs', async () => {
+    const url = 'https://cdn.emulatorjs.org/latest/data/emulator.min.js';
+    context.fetch = async () => new Response('ejs', { status: 200 });
+    await respond(onFetch, request(url + '?v=1', 'no-cors'));
+    context.fetch = async () => {
+      throw new Error('offline');
+    };
+    const offline = await respond(onFetch, request(url + '?v=2', 'no-cors'));
+    assert.equal(await offline.text(), 'ejs');
+  });
+
   it('keeps a Doom response on the network path and ignores other CDNs', async () => {
     const before = stored.size;
     context.fetch = async () => new Response('doom', { status: 200 });

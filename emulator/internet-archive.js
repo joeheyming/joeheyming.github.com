@@ -111,6 +111,8 @@
       // are merged and deduped by name.
       const rawBase = Array.isArray(config.baseUrl) ? config.baseUrl : [config.baseUrl];
       this.baseUrls = rawBase.filter(Boolean);
+      // Recorded with each saved ROM so offline play can list this console's games.
+      this.consoleId = config.consoleId || '';
       this.descriptionPrefix = config.descriptionPrefix || 'Classic game';
       // Which file extensions count as ROMs in this collection's directory
       // listing. NES / Sega / `theentiregameboycollection` use per-game
@@ -484,6 +486,17 @@
     }
 
     /**
+     * Games this browser kept for offline play, for this console. The
+     * live list needs the network; this one does not.
+     * @returns {Promise<object[]>}
+     */
+    async listSaved() {
+      const cache = await ensureRomCache();
+      if (!cache || typeof cache.listSaved !== 'function') return [];
+      return cache.listSaved({ consoleId: this.consoleId, baseUrls: this.baseUrls });
+    }
+
+    /**
      * Binary fetch. The /emulator/ shell calls this for Play in browser
      * (cartridges, and discs that set iaAllowInBrowser). Sega CD and Saturn
      * stay on the download handoff. /flash/ uses the same path for .swf files.
@@ -493,6 +506,7 @@
       const cache = await ensureRomCache();
       if (cache && typeof cache.loadThroughCache === 'function') {
         return cache.loadThroughCache(rom, opts, {
+          consoleId: this.consoleId,
           looksLikeRomPayload,
           extensionOfUrl,
           resolveUrl: (url) => this._resolveCdnDownloadUrl(url),

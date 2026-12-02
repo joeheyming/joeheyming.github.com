@@ -275,6 +275,7 @@ describe('emulator createIaClient', () => {
       this.opts = opts;
     };
     const client = acquire.createIaClient({
+      id: 'nes',
       iaBaseUrl: 'https://archive.org/download/nes',
       iaDescriptionPrefix: 'NES',
       iaFileExtensions: ['.zip'],
@@ -286,6 +287,7 @@ describe('emulator createIaClient', () => {
     assert.ok(client);
     assert.equal(calls.length, 1);
     assert.deepEqual(calls[0], {
+      consoleId: 'nes',
       baseUrl: 'https://archive.org/download/nes',
       descriptionPrefix: 'NES',
       fileExtensions: ['.zip'],

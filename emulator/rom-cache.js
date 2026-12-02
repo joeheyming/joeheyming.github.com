@@ -8,7 +8,8 @@
   const DB_NAME = 'heyming-emulator-roms';
   const DB_VERSION = 2;
   const STORE = 'roms';
-  // URLs only, so the game list can show Saved without reading ROM bytes.
+  // One small row per ROM (url, size, title, console) so the list can show
+  // Saved, and offline play can list saved games, without reading ROM bytes.
   const META = 'meta';
   const CAP = 256 * 1024 * 1024;
   const DIRECT_HEADER_MS = 4000;
@@ -38,6 +39,69 @@
       i += 1;
     }
     return { store: used + incomingSize <= limit, drop };
+  }
+
+  /** @param {string} url */
+  function fileNameOfUrl(url) {
+    const path = String(url || '')
+      .split(/[?#]/)[0]
+      .replace(/\/+$/, '');
+    const last = path.slice(path.lastIndexOf('/') + 1);
+    try {
+      return decodeURIComponent(last);
+    } catch (err) {
+      return last;
+    }
+  }
+
+  /**
+   * A card for a saved ROM. Rows saved before titles were recorded get one
+   * from the file name in the URL.
+   * @param {{ url: string, size?: number, title?: string, name?: string, fileExtension?: string }} row
+   */
+  function savedRomFromRow(row) {
+    const file = fileNameOfUrl(row.url);
+    const dot = file.lastIndexOf('.');
+    const stem = dot > 0 ? file.slice(0, dot) : file;
+    const ext = row.fileExtension || (dot > 0 ? file.slice(dot).toLowerCase() : '.zip');
+    const title = row.title || row.name || stem;
+    const size = Number(row.size) || 0;
+    return {
+      name: row.name || title,
+      title,
+      downloadUrl: row.url,
+      fileExtension: ext,
+      category: /[A-Z]/i.test(title.charAt(0)) ? title.charAt(0).toUpperCase() : '#',
+      description: title,
+      size:
+        size >= 1048576
+          ? `${(size / 1048576).toFixed(1)} MB`
+          : size > 0
+          ? `${Math.max(1, Math.round(size / 1024))} KB`
+          : 'Saved',
+      saved: true
+    };
+  }
+
+  /**
+   * Saved ROMs for one console. A row carries its console once it was saved
+   * through the list; older rows are matched by the collection URL.
+   * @param {Array<{ url: string, consoleId?: string }>} rows
+   * @param {{ consoleId?: string, baseUrls?: string[] }} filter
+   */
+  function savedForConsole(rows, filter) {
+    const want = (filter && filter.consoleId) || '';
+    const bases = ((filter && filter.baseUrls) || [])
+      .filter(Boolean)
+      .map((base) => String(base).replace(/\/+$/, '') + '/');
+    return (rows || [])
+      .filter((row) => {
+        if (!row || !row.url) return false;
+        if (row.consoleId) return !want || row.consoleId === want;
+        return bases.some((base) => row.url.indexOf(base) === 0);
+      })
+      .map(savedRomFromRow)
+      .sort((a, b) => a.title.localeCompare(b.title));
   }
 
   function openDb() {
@@ -121,19 +185,25 @@
   /**
    * @param {string} url
    * @param {Uint8Array} bytes
+   * @param {{ title?: string, name?: string, fileExtension?: string, consoleId?: string }} [meta]
    */
-  async function write(url, bytes) {
+  async function write(url, bytes, meta) {
     const key = String(url || '');
     if (!key || !bytes || !bytes.byteLength) return false;
     let db;
     try {
       db = await openDb();
-      const existing = await requestDone(storeOf(db, 'readonly').getAll());
+      // Plan from the small index rows. Reading every ROM just to add up
+      // sizes would pull the whole cache into memory on a phone.
+      const existing = await requestDone(
+        db.transaction(META, 'readonly').objectStore(META).getAll()
+      );
+      const prior = (existing || []).find((row) => row && row.url === key) || {};
       const entries = (existing || [])
         .filter((row) => row && row.url && row.url !== key)
         .map((row) => ({
           key: row.url,
-          size: row.size || (row.bytes && row.bytes.byteLength) || 0,
+          size: row.size || 0,
           savedAt: row.savedAt || 0
         }));
       const plan = planEviction(entries, bytes.byteLength, CAP);
@@ -141,10 +211,10 @@
       const savedAt = Date.now();
       const tx = db.transaction([STORE, META], 'readwrite');
       const store = tx.objectStore(STORE);
-      const meta = tx.objectStore(META);
+      const metaStore = tx.objectStore(META);
       for (const dropKey of plan.drop) {
         store.delete(dropKey);
-        meta.delete(dropKey);
+        metaStore.delete(dropKey);
       }
       store.put({
         url: key,
@@ -152,7 +222,16 @@
         size: bytes.byteLength,
         savedAt
       });
-      meta.put({ url: key, size: bytes.byteLength, savedAt });
+      const info = meta || {};
+      metaStore.put({
+        url: key,
+        size: bytes.byteLength,
+        savedAt,
+        title: info.title || prior.title || '',
+        name: info.name || prior.name || '',
+        fileExtension: info.fileExtension || prior.fileExtension || '',
+        consoleId: info.consoleId || prior.consoleId || ''
+      });
       await new Promise((resolve, reject) => {
         tx.oncomplete = () => resolve(undefined);
         tx.onerror = () => reject(tx.error);
@@ -185,6 +264,27 @@
     } catch (err) {
       console.warn('ROM cache lookup failed', err);
       return false;
+    } finally {
+      if (db) db.close();
+    }
+  }
+
+  /**
+   * ROMs saved on this device for one console, as game-list entries. This
+   * is what offline play lists, since the live game list needs the network.
+   * @param {{ consoleId?: string, baseUrls?: string[] }} [filter]
+   * @returns {Promise<object[]>}
+   */
+  async function listSaved(filter) {
+    let db;
+    try {
+      db = await openDb();
+      if (!db.objectStoreNames.contains(META)) return [];
+      const rows = await requestDone(db.transaction(META, 'readonly').objectStore(META).getAll());
+      return savedForConsole(rows, filter);
+    } catch (err) {
+      console.warn('ROM cache list failed', err);
+      return [];
     } finally {
       if (db) db.close();
     }
@@ -296,7 +396,8 @@
    *   extensionOfUrl: (url: string) => string,
    *   resolveUrl: (url: string) => Promise<string>,
    *   fetchProxied: (url: string, opts: { signal?: AbortSignal }) => Promise<Uint8Array>,
-   *   ensureProxy: () => Promise<void>
+   *   ensureProxy: () => Promise<void>,
+   *   consoleId?: string
    * }} deps
    */
   async function loadThroughCache(rom, opts, deps) {
@@ -329,7 +430,13 @@
       bytes = await deps.fetchProxied(url, { signal: options.signal });
     }
     if (key && bytes && typeof current().write === 'function') {
-      Promise.resolve(current().write(key, bytes)).catch((err) =>
+      const meta = {
+        title: rom && rom.title,
+        name: rom && rom.name,
+        fileExtension: rom && rom.fileExtension,
+        consoleId: deps.consoleId
+      };
+      Promise.resolve(current().write(key, bytes, meta)).catch((err) =>
         console.warn('ROM cache write failed', err)
       );
     }
@@ -342,6 +449,9 @@
     read,
     write,
     has,
+    listSaved,
+    savedForConsole,
+    savedRomFromRow,
     fetchDirect,
     paintProgress,
     loadThroughCache

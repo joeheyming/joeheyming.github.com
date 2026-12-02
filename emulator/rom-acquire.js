@@ -333,6 +333,7 @@
   function createIaClient(cfg) {
     if (!cfg || !cfg.iaBaseUrl || !window.InternetArchiveRoms) return null;
     return new window.InternetArchiveRoms({
+      consoleId: cfg.id,
       baseUrl: cfg.iaBaseUrl,
       descriptionPrefix: cfg.iaDescriptionPrefix,
       fileExtensions: cfg.iaFileExtensions,
