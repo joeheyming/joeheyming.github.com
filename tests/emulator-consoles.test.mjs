@@ -54,17 +54,31 @@ describe('emulator console registry', () => {
   it('gives every console the fields the shell reads', () => {
     for (const cfg of Object.values(consoles)) {
       // Ruffle consoles (Flash) mount their own player; there is no EmulatorJS core.
+      // A desktop-only tile (3DS) has no core and no ROM picker.
       const ruffle = cfg.player === 'ruffle';
-      const fields = ['title', 'subtitle', 'emoji', 'fileAccept', 'accentHex'];
-      if (!ruffle) fields.push('ejsCore');
+      const desktop = cfg.desktopOnly === true;
+      const fields = ['title', 'subtitle', 'emoji', 'accentHex'];
+      if (!desktop) fields.push('fileAccept');
+      if (!ruffle && !desktop) fields.push('ejsCore');
       for (const field of fields) {
         assert.ok(cfg[field], `${cfg.id}: missing ${field}`);
       }
+      assert.match(cfg.accentHex, /^#[0-9a-f]{6}$/i, `${cfg.id}: accentHex must be a hex color`);
       if (ruffle)
         assert.equal(cfg.ejsCore, undefined, `${cfg.id}: Ruffle consoles have no ejsCore`);
+      if (desktop) {
+        assert.equal(cfg.ejsCore, undefined, `${cfg.id}: desktop consoles have no ejsCore`);
+        assert.equal(
+          cfg.iaBaseUrl,
+          undefined,
+          `${cfg.id}: desktop consoles have no ROM collection`
+        );
+        assert.match(cfg.desktopUrl, /^https:\/\//, `${cfg.id}: desktopUrl must be https`);
+        assert.ok(cfg.desktopName, `${cfg.id}: missing desktopName`);
+        continue;
+      }
       assert.ok(Array.isArray(cfg.controls) && cfg.controls.length > 0, `${cfg.id}: no controls`);
       assert.match(cfg.fileAccept, /^\./, `${cfg.id}: fileAccept must be a dotted extension list`);
-      assert.match(cfg.accentHex, /^#[0-9a-f]{6}$/i, `${cfg.id}: accentHex must be a hex color`);
     }
   });
 
@@ -80,7 +94,7 @@ describe('emulator console registry', () => {
     ]);
     const keyName = /^([A-Z]|Enter|Tab|F\d|Arrow keys)$/;
     for (const cfg of Object.values(consoles)) {
-      if (cfg.player === 'ruffle') continue;
+      if (cfg.player === 'ruffle' || cfg.desktopOnly) continue;
       for (const row of cfg.controls) {
         const keys = row.key.split(/\s*\/\s*/);
         // Prose such as "Gamepad" or "Mouse or touch" is not a key binding.
@@ -194,6 +208,20 @@ describe('emulator console registry', () => {
         );
       }
     }
+  });
+
+  it('points 3DS at the desktop emulator instead of a browser core', () => {
+    const ds = consoles['3ds'];
+    assert.ok(ds, 'expected a 3ds tile');
+    assert.equal(ds.desktopOnly, true);
+    assert.equal(ds.desktopName, 'Azahar');
+    assert.equal(ds.desktopUrl, 'https://azahar-emu.org/pages/download/');
+    assert.equal(ds.ejsCore, undefined);
+    assert.equal(ds.iaBaseUrl, undefined);
+    const html = read('emulator/3ds/index.html');
+    assert.match(html, /Not in this browser/);
+    assert.match(html, /https:\/\/azahar-emu\.org\/pages\/download\//);
+    assert.doesNotMatch(html, /Play in browser|Powered by EmulatorJS/i);
   });
 
   it('marks PSP as threads-only, disc-sized with in-page play, and BIOS-free', () => {

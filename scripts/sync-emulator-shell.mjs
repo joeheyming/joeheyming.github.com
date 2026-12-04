@@ -100,18 +100,26 @@ function landerHtml(cfg) {
   const title = cfg.title;
   const subtitle = cfg.subtitle;
   const emoji = cfg.emoji;
+  const desktop = cfg.desktopOnly === true;
   const desc = cfg.seoDescription || defaultSeoDescription(cfg);
-  const pageTitle = `${title} Emulator — ${subtitle} ${emoji}`;
-  const socialTitle = `${title} Emulator — ${subtitle} ${emoji}`;
+  const pageTitle = cfg.pageTitle || `${title} Emulator — ${subtitle} ${emoji}`;
+  const socialTitle = pageTitle;
   const canonical = `https://joeheyming.github.io/emulator/${id}/`;
   const preview = `https://joeheyming.github.io/emulator/${id}/${id}-preview.png`;
   const fileAccept = cfg.fileAccept || '.zip,.7z';
   const extsLabel = cfg.fileExtsLabel || fileAccept;
+  const imageAlt = desktop
+    ? `${title}, with a link to the desktop emulator`
+    : `${title} emulator running in a web browser`;
 
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
+  const about = desktop
+    ? {
+        '@type': 'WebPage',
+        name: title,
+        description: desc,
+        url: canonical
+      }
+    : {
         '@type': 'SoftwareApplication',
         name: `${title} Emulator`,
         applicationCategory: 'WebApplication',
@@ -125,7 +133,11 @@ function landerHtml(cfg) {
         },
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
         inLanguage: 'en'
-      },
+      };
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      about,
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
@@ -144,7 +156,7 @@ function landerHtml(cfg) {
           {
             '@type': 'ListItem',
             position: 3,
-            name: `${title} Emulator`
+            name: desktop ? title : `${title} Emulator`
           }
         ]
       }
@@ -178,7 +190,7 @@ function landerHtml(cfg) {
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="${escapeAttr(`${title} emulator running in a web browser`)}"
+      content="${escapeAttr(imageAlt)}"
     />
     <meta property="og:locale" content="en_US" />
 
@@ -261,7 +273,26 @@ function landerHtml(cfg) {
       </div>
 
       <div class="boot-card" id="boot-card">
-        <h2>${emoji} ${escapeHtml(title)} Emulator</h2>
+        ${
+          desktop
+            ? `<h2>Not in this browser</h2>
+        <p class="picker-help">
+          Nintendo 3DS games do not run on this page. Play them in ${escapeHtml(
+            cfg.desktopName || 'the desktop emulator'
+          )}, a free emulator for your computer or Android device.
+        </p>
+        <div class="btn-stack">
+          <a class="btn btn-primary" href="${escapeAttr(
+            cfg.desktopUrl
+          )}" target="_blank" rel="noopener noreferrer">Download ${escapeHtml(
+                cfg.desktopName || 'the desktop emulator'
+              )}</a>
+        </div>
+        <p class="picker-help">
+          Windows, macOS, Linux, and Android. Load a game you dumped from a 3DS you own.
+        </p>
+        <p class="picker-help"><a href="/emulator/">All consoles</a></p>`
+            : `<h2>${emoji} ${escapeHtml(title)} Emulator</h2>
         <p class="picker-help">
           Load your own
           <code>${escapeHtml(extsLabel)}</code>
@@ -276,7 +307,8 @@ function landerHtml(cfg) {
           <a href="/pacman/">Pac-Man</a>
           &middot;
           <a href="/about/">About</a>
-        </p>
+        </p>`
+        }
       </div>
     </div>
 

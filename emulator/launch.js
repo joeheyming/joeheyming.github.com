@@ -912,6 +912,55 @@
     }
   }
 
+  /**
+   * A console with no browser core. The card is the whole page: say so,
+   * and link to the desktop build. No ROM list, no core preload.
+   * @param {object} cfg
+   */
+  function renderDesktopDownload(cfg) {
+    const brand = document.getElementById('brand');
+    const bootCard = document.getElementById('boot-card');
+    if (!brand || !bootCard) return;
+
+    renderEmuBreadcrumbs(cfg);
+    bootCard.classList.remove('boot-card-picker');
+    brand.innerHTML = `
+      ${logoHtml(cfg, 'brand')}
+      <h1>
+        ${escapeHtml(cfg.title)}
+        <span class="sub">${escapeHtml(cfg.subtitle)}</span>
+      </h1>
+    `;
+
+    let href = '';
+    try {
+      const url = new URL(cfg.desktopUrl);
+      if (url.protocol === 'https:') href = url.href;
+    } catch (_) {
+      href = '';
+    }
+    const name = cfg.desktopName || 'the desktop emulator';
+    const button = href
+      ? `<a class="btn btn-primary" href="${escapeHtml(
+          href
+        )}" target="_blank" rel="noopener noreferrer">Download ${escapeHtml(name)}</a>`
+      : '';
+
+    bootCard.innerHTML = `
+      <h2>Not in this browser</h2>
+      <p class="picker-help">
+        Nintendo 3DS games do not run on this page. Play them in ${escapeHtml(name)},
+        a free emulator for your computer or Android device.
+      </p>
+      ${button ? `<div class="btn-stack">${button}</div>` : ''}
+      <p class="picker-help">
+        Windows, macOS, Linux, and Android. Load a game you dumped from a 3DS you own.
+      </p>
+      <p class="picker-help"><a href="/emulator/">All consoles</a></p>
+    `;
+    wireTvFocus(bootCard);
+  }
+
   function renderBootCard(cfg) {
     const brand = document.getElementById('brand');
     const bootCard = document.getElementById('boot-card');
@@ -1600,6 +1649,13 @@
     const bootUi = () => {
       if (booted || runtimeBlocked) return;
       booted = true;
+      if (cfg && cfg.desktopOnly) {
+        identityCfg = cfg;
+        applyConsoleIdentity(cfg);
+        watchThemeForIdentity();
+        renderDesktopDownload(cfg);
+        return;
+      }
       if (cfg && !romAcquire()) {
         // The hub lists consoles, not games. A console reached from it
         // without its own page loads the game list first.
@@ -1632,7 +1688,9 @@
     // WebAssembly and WebGL2 are known immediately. Isolation is not, and
     // the list does not need it: most cores run single-threaded, and the
     // service worker may still reload the page once it can isolate.
-    if (cfg && !wasmSupported()) {
+    if (cfg && cfg.desktopOnly) {
+      bootUi();
+    } else if (cfg && !wasmSupported()) {
       markRuntimeUnavailable();
     } else if (cfg && cfg.requiresWebGL2 && !webgl2Supported()) {
       markRuntimeUnavailable('webgl2');
@@ -1660,8 +1718,8 @@
 
   window.launchEmulator = async function launchEmulator(romSource, romName, options) {
     const cfg = window.getEmulatorConsole && window.getEmulatorConsole();
-    if (!cfg) {
-      console.error('launchEmulator: no active console; bailing.');
+    if (!cfg || cfg.desktopOnly) {
+      if (!cfg) console.error('launchEmulator: no active console; bailing.');
       return;
     }
 

@@ -11,6 +11,8 @@
 // object and reconfigure themselves automatically.
 // `requiresThreads` marks a core with no single-thread build (PSP): without
 // cross-origin isolation the console shows an unavailable card instead of booting.
+// `desktopOnly` is a picker tile with no core. The page explains that and
+// links to `desktopUrl` (3DS → Azahar). It must not grow a ROM browser.
 // Consoles that need a system BIOS (Neo Geo, Sega CD, Saturn, PS1) set `biosRequired` +
 // `biosFileName`; launch.js persists the upload in IndexedDB.
 // Optional `biosIaBaseUrl` fetches BIOS from a different IA item than
@@ -501,6 +503,25 @@
         { label: 'Save state', key: 'F5' },
         { label: 'Load state', key: 'F9' }
       ]
+    },
+
+    // No browser core. The tile exists so the request has somewhere to land:
+    // this page, which points at the desktop emulator.
+    '3ds': {
+      id: '3ds',
+      title: 'Nintendo 3DS',
+      subtitle: 'Not in the browser',
+      emoji: '🎮',
+      logo: commonsPhoto('Nintendo-3DS-AquaOpen.png'),
+      pageTitle: 'Nintendo 3DS — Not in the Browser 🎮',
+      desktopOnly: true,
+      desktopName: 'Azahar',
+      desktopUrl: 'https://azahar-emu.org/pages/download/',
+      seoDescription:
+        'Nintendo 3DS games do not run in this browser. Download Azahar, a free emulator for Windows, macOS, Linux, and Android, and play on your computer.',
+      // Aqua, the open 3DS in the photo. Clear of Game Gear teal.
+      accentHex: '#0284c7',
+      accentGoldHex: '#075985'
     },
 
     neogeo: {
