@@ -4,7 +4,14 @@
  * the optimistic count, and which emoji this browser already used.
  */
 
+import { once } from '../shared/lazy.js';
+
 export const QUICK_EMOJI = ['👍', '👎', '❤️', '😂', '🎉', '🤔'];
+/** Search, frequently used, and category tabs: emoji-picker-element, defines <emoji-picker>. */
+export const EMOJI_PICKER_URL = 'https://cdn.jsdelivr.net/npm/emoji-picker-element@1.30.0/index.js';
+/** The picker's own default is a `^1` range; pin the data too. */
+export const EMOJI_DATA_URL =
+  'https://cdn.jsdelivr.net/npm/emoji-picker-element-data@1.9.0/en/emojibase/data.json';
 export const MAX_EMOJI_UNITS = 16;
 export const MAX_DISTINCT_REACTIONS = 12;
 export const MAX_RECENT_REACT_IDS = 40;
@@ -30,6 +37,147 @@ export function isReactionEmoji(value) {
   const text = value.trim();
   if (!text || text.length > MAX_EMOJI_UNITS) return false;
   return EMOJI_PATTERN.test(text);
+}
+
+export const loadEmojiPicker = once(() => import(EMOJI_PICKER_URL));
+
+/**
+ * A "+" button at the end of the quick row, and the emoji picker under the
+ * row while it is open. The picker module loads on the first tap.
+ * @param {HTMLElement} quick
+ * @param {HTMLElement} tray
+ * @param {{
+ *   moreClass: string,
+ *   pickerClass: string,
+ *   theme: 'light'|'dark',
+ *   float?: boolean,
+ *   open: boolean,
+ *   setOpen: (open: boolean) => void,
+ *   onPick: (emoji: string) => void,
+ *   setStatus: (msg: string, isError?: boolean) => void,
+ *   loadPicker?: () => Promise<unknown>
+ * }} opts
+ */
+export function appendEmojiPicker(quick, tray, opts) {
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = opts.moreClass;
+  more.setAttribute('aria-label', 'More emoji');
+  more.setAttribute('aria-expanded', opts.open ? 'true' : 'false');
+  more.addEventListener('click', () => {
+    if (opts.open) {
+      opts.setOpen(false);
+      return;
+    }
+    more.disabled = true;
+    more.setAttribute('aria-busy', 'true');
+    (opts.loadPicker || loadEmojiPicker)().then(
+      () => opts.setOpen(true),
+      (err) => {
+        console.error(err);
+        more.disabled = false;
+        more.removeAttribute('aria-busy');
+        opts.setStatus("Emoji didn't load — try again", true);
+      }
+    );
+  });
+  quick.append(more);
+
+  if (!opts.open || !document.defaultView?.customElements.get('emoji-picker')) return;
+  const picker = document.createElement('emoji-picker');
+  picker.className = `${opts.pickerClass} ${opts.theme}`;
+  picker.setAttribute('data-source', EMOJI_DATA_URL);
+  picker.addEventListener('emoji-click', (event) => {
+    const detail = /** @type {CustomEvent<{ unicode?: unknown }>} */ (event).detail;
+    if (typeof detail?.unicode === 'string') opts.onPick(detail.unicode);
+  });
+  for (const type of ['keydown', 'keyup', 'keypress', 'wheel']) {
+    picker.addEventListener(type, (event) => event.stopPropagation());
+  }
+  tray.append(picker);
+  if (opts.float) floatPicker(picker, more, () => opts.setOpen(false));
+}
+
+const PICKER_GAP = 6;
+const PICKER_MARGIN = 8;
+
+/**
+ * Lifts the picker into the top layer so the note's scroll box cannot clip
+ * or stretch it, anchored under the More button (above when there is no room).
+ * The note is still detached while it is being built, and showPopover throws
+ * unless the element is connected, so this waits for that.
+ * @param {HTMLElement} picker
+ * @param {HTMLElement} anchor
+ * @param {() => void} close
+ */
+function floatPicker(picker, anchor, close) {
+  const view = document.defaultView;
+  if (!view || typeof picker.showPopover !== 'function') return;
+
+  const place = () => {
+    const rect = anchor.getBoundingClientRect();
+    const width = picker.offsetWidth;
+    const height = picker.offsetHeight;
+    const maxTop = view.innerHeight - height - PICKER_MARGIN;
+    const maxLeft = view.innerWidth - width - PICKER_MARGIN;
+    let top = rect.bottom + PICKER_GAP;
+    if (top > maxTop) top = rect.top - height - PICKER_GAP;
+    picker.style.top = `${Math.max(PICKER_MARGIN, Math.min(top, maxTop))}px`;
+    picker.style.left = `${Math.max(PICKER_MARGIN, Math.min(rect.right - width, maxLeft))}px`;
+  };
+
+  /** @param {Event} event */
+  const dismiss = (event) => {
+    if (!picker.isConnected) return cleanup();
+    const target = event.target;
+    if (target instanceof view.Node && (picker.contains(target) || anchor.contains(target))) return;
+    cleanup();
+    close();
+  };
+  /** @param {KeyboardEvent} event */
+  const onKey = (event) => {
+    if (event.key !== 'Escape') return;
+    cleanup();
+    close();
+    anchor.focus();
+  };
+  const onResize = () => {
+    if (picker.isConnected) place();
+    else cleanup();
+  };
+  function cleanup() {
+    document.removeEventListener('pointerdown', dismiss, true);
+    document.removeEventListener('wheel', dismiss, true);
+    view.removeEventListener('resize', onResize);
+    picker.removeEventListener('keydown', onKey);
+  }
+
+  let opened = false;
+  const open = () => {
+    if (opened || !picker.isConnected) return;
+    picker.popover = 'manual';
+    try {
+      picker.showPopover();
+    } catch (err) {
+      picker.removeAttribute('popover');
+      console.error(err);
+      return;
+    }
+    opened = true;
+    place();
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('wheel', dismiss, { capture: true, passive: true });
+    view.addEventListener('resize', onResize);
+    picker.addEventListener('keydown', onKey);
+    if (typeof view.requestAnimationFrame === 'function') {
+      view.requestAnimationFrame(() => {
+        if (picker.isConnected) place();
+      });
+    }
+  };
+
+  if (picker.isConnected) open();
+  else queueMicrotask(open);
 }
 
 /**
@@ -112,7 +260,8 @@ export function recentReactIdsFromMetadata(metadata) {
  * @typedef {{
  *   submit: (message: { targetId: string, emoji: string, delta: 1|-1, reactId: string }) => Promise<void>,
  *   setStatus: (msg: string, isError?: boolean) => void,
- *   onChange: () => void
+ *   onChange: () => void,
+ *   loadEmojiPicker?: () => Promise<unknown>
  * }} ReactionDeps
  */
 
@@ -127,6 +276,7 @@ export function createReactions(deps) {
   const retryIds = new Map();
   /** @type {string|null} */
   let openPostId = null;
+  let pickerOpen = false;
 
   function loadMine() {
     try {
@@ -216,7 +366,10 @@ export function createReactions(deps) {
       .filter((item) => item.postId === post.id)
       .map((item) => `${item.emoji}${item.delta}`)
       .join(',');
-    return `${entries}#${mineKey}#${pendingKey}#${openPostId === post.id ? 'open' : ''}`;
+    const open = openPostId === post.id;
+    return `${entries}#${mineKey}#${pendingKey}#${open ? 'open' : ''}${
+      open && pickerOpen ? '#picker' : ''
+    }`;
   }
 
   /**
@@ -268,6 +421,7 @@ export function createReactions(deps) {
     pending.set(reactId, { postId: post.id, emoji: normalized, delta, reactId, at: Date.now() });
     setMine(post.id, normalized, delta > 0 ? reactId : null);
     openPostId = null;
+    pickerOpen = false;
     deps.onChange();
 
     try {
@@ -304,14 +458,8 @@ export function createReactions(deps) {
     add.setAttribute('aria-expanded', openPostId === post.id ? 'true' : 'false');
     add.addEventListener('click', () => {
       openPostId = openPostId === post.id ? null : post.id;
+      pickerOpen = false;
       deps.onChange();
-      if (openPostId === post.id && typeof globalThis.requestAnimationFrame === 'function') {
-        globalThis.requestAnimationFrame(() => {
-          const escape = globalThis.CSS?.escape || ((value) => value);
-          const field = document.querySelector(`[data-post-id="${escape(post.id)}"] .react-custom`);
-          if (field instanceof HTMLInputElement) field.focus();
-        });
-      }
     });
     bar.append(add);
 
@@ -367,37 +515,24 @@ export function createReactions(deps) {
       });
       quick.append(button);
     }
-
-    const field = document.createElement('input');
-    field.type = 'text';
-    field.className = 'react-custom';
-    field.maxLength = MAX_EMOJI_UNITS;
-    field.placeholder = 'Or type an emoji';
-    field.setAttribute('aria-label', 'Type an emoji');
-    field.autocomplete = 'off';
-    field.enterKeyHint = 'send';
-
-    const commit = () => {
-      const value = field.value.trim();
-      if (!value) return;
-      if (!isReactionEmoji(value)) {
-        deps.setStatus("That's not an emoji", true);
-        return;
-      }
-      field.value = '';
-      void react(post, value, { toggle: false });
-    };
-    field.addEventListener('input', () => {
-      if (isReactionEmoji(field.value.trim())) commit();
+    tray.append(quick);
+    appendEmojiPicker(quick, tray, {
+      moreClass: 'react-more',
+      pickerClass: 'react-picker',
+      theme: 'light',
+      float: true,
+      open: pickerOpen,
+      setOpen: (open) => {
+        if (openPostId !== post.id) return;
+        pickerOpen = open;
+        deps.onChange();
+      },
+      onPick: (emoji) => {
+        void react(post, emoji);
+      },
+      setStatus: deps.setStatus,
+      loadPicker: deps.loadEmojiPicker
     });
-    field.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        commit();
-      }
-    });
-
-    tray.append(quick, field);
     return tray;
   }
 

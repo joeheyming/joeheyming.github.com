@@ -63,7 +63,7 @@ test('parseReactionPayload accepts one tap and rejects chat', () => {
   assert.equal(parseReactionPayload('react:{"t":"message-1","e":"nope","d":1}'), null);
 });
 
-test('a tap adds a chip and rejects a non-emoji', async () => {
+test('a tap adds a chip and the emoji picker reacts', async () => {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', {
     url: 'https://chat.test/'
   });
@@ -78,25 +78,31 @@ test('a tap adds a chip and rejects a non-emoji', async () => {
 
   /** @type {Array<{ targetId: string, emoji: string, delta: number, reactId: string }>} */
   const sent = [];
-  /** @type {string[]} */
-  const statuses = [];
   const message = { id: 'message-1', reactions: { '👍': 2 }, recentReactIds: [] };
   const row = document.createElement('div');
   row.dataset.id = message.id;
   document.body.append(row);
 
+  let controlsSig = '';
   const api = createChatReactions({
     submit: async (event) => {
       sent.push(event);
     },
-    setStatus: (msg) => {
-      statuses.push(msg);
-    },
+    setStatus: () => {},
+    // The chat feed skips a line whose signature did not change.
     onChange: () => {
+      const sig = api.signature(message);
+      if (sig === controlsSig) return;
+      controlsSig = sig;
       const next = api.renderControls(message);
       const current = row.querySelector('.live-chat__reacts');
       if (current) current.replaceWith(next);
       else row.append(next);
+    },
+    loadEmojiPicker: async () => {
+      if (!dom.window.customElements.get('emoji-picker')) {
+        dom.window.customElements.define('emoji-picker', class extends dom.window.HTMLElement {});
+      }
     }
   });
 
@@ -109,6 +115,8 @@ test('a tap adds a chip and rejects a non-emoji', async () => {
     .querySelector('.live-chat__react-add')
     ?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   assert.equal(row.querySelectorAll('.live-chat__react-quick-btn').length, QUICK_EMOJI.length);
+  assert.equal(row.querySelector('input'), null);
+  assert.equal(row.querySelector('emoji-picker'), null);
 
   const laugh = [...row.querySelectorAll('.live-chat__react-quick-btn')].find(
     (button) => button.textContent === '😂'
@@ -129,12 +137,27 @@ test('a tap adds a chip and rejects a non-emoji', async () => {
   row
     .querySelector('.live-chat__react-add')
     ?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-  const custom = row.querySelector('.live-chat__react-custom');
-  assert.ok(custom instanceof dom.window.HTMLInputElement);
-  custom.value = 'nope';
-  custom.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  assert.deepEqual(statuses, ["That's not an emoji"]);
-  assert.equal(sent.length, 1);
+  row
+    .querySelector('.live-chat__react-more')
+    ?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const picker = row.querySelector('emoji-picker');
+  assert.ok(picker);
+  assert.ok(picker.classList.contains('dark'));
+
+  /** @type {string[]} */
+  const leaked = [];
+  row.addEventListener('keydown', (event) => leaked.push(event.key));
+  picker.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'w', bubbles: true }));
+  assert.deepEqual(leaked, []);
+
+  picker.dispatchEvent(
+    new dom.window.CustomEvent('emoji-click', { detail: { unicode: '🔥' }, bubbles: true })
+  );
+  await Promise.resolve();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].emoji, '🔥');
+  assert.equal(row.querySelector('.live-chat__react-tray'), null);
 });
 
 test('a second tap on your own emoji removes it once the first tap has landed', async () => {

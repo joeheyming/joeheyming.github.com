@@ -11,7 +11,7 @@ import {
   positionFor,
   formatWhen
 } from './feed.js';
-import { createBoardCamera } from './camera.js';
+import { createBoardCamera, recentPostsInFrame, viewportShowsRect } from './camera.js';
 import { createArchive } from './archive.js';
 import { createReactions, reactionTotal } from './reactions.js';
 
@@ -44,6 +44,8 @@ let statusTimer = null;
 let flashTimer = null;
 /** @type {string|null} */
 let pendingFocusPostId = null;
+/** Opening camera stays put once the visitor has a view, or we have moved it. */
+let initialViewSettled = false;
 
 /** @type {{ x: number, y: number, zoom: number }} */
 const camera = { x: 0, y: 0, zoom: 1 };
@@ -116,7 +118,15 @@ archiveApi = createArchive({
   }
 });
 
-const { setupBoardCamera, applyCamera, resetCamera, pointInView, centerElement } = boardCamera;
+const {
+  setupBoardCamera,
+  applyCamera,
+  resetCamera,
+  pointInView,
+  centerElement,
+  frameElements,
+  hasUserAdjustedView
+} = boardCamera;
 
 const reactionsApi = createReactions({
   submit: async ({ targetId, emoji, delta, reactId }) => {
@@ -603,6 +613,50 @@ function renderBoard() {
 
   renderArchiveList(all);
   updateChromeActions(all.length, newestPublished);
+  settleInitialView();
+}
+
+/**
+ * If the opening view misses every note, pan to the newest cluster.
+ * Runs once, and never after the visitor has moved the camera themselves.
+ */
+function settleInitialView() {
+  if (initialViewSettled) return;
+  if (hasUserAdjustedView() || pendingFocusPostId || activeDraftId) {
+    initialViewSettled = true;
+    return;
+  }
+  const board = els.board;
+  if (!board || board.clientWidth < 1 || board.clientHeight < 1) return;
+
+  const placed = partitionPosts().board.filter((post) => !post.draft);
+  if (placed.length === 0) return;
+
+  const boardRect = board.getBoundingClientRect();
+  const anyVisible = [...board.querySelectorAll('.post')].some(
+    (node) =>
+      node instanceof HTMLElement && viewportShowsRect(boardRect, node.getBoundingClientRect())
+  );
+  if (anyVisible) {
+    initialViewSettled = true;
+    return;
+  }
+
+  const group = recentPostsInFrame(
+    placed.map((post) => {
+      const position = positionFor(post.id, post);
+      return { id: post.id, ts: post.ts, x: position.x, y: position.y };
+    }),
+    // About one readable screen on this cork (world is worldScale viewports wide).
+    { span: 0.7 / (CONFIG.worldScale || 2.5) }
+  );
+  /** @type {HTMLElement[]} */
+  const nodes = [];
+  for (const post of group) {
+    const node = board.querySelector(`[data-post-id="${CSS.escape(post.id)}"]`);
+    if (node instanceof HTMLElement) nodes.push(node);
+  }
+  if (frameElements(nodes)) initialViewSettled = true;
 }
 
 /** @param {HTMLElement} el */
@@ -761,7 +815,11 @@ function attachNoteKeyboardMovement(article) {
 function isInteractiveDragTarget(target) {
   return (
     target instanceof Element &&
-    Boolean(target.closest('button, a, input, textarea, audio, video, [contenteditable="true"]'))
+    Boolean(
+      target.closest(
+        'button, a, input, textarea, audio, video, [contenteditable="true"], emoji-picker'
+      )
+    )
   );
 }
 
