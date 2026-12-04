@@ -90,7 +90,18 @@ function mountBar(opts) {
 /** @param {JSDOM} dom */
 async function definePicker(dom) {
   if (!dom.window.customElements.get('emoji-picker')) {
-    dom.window.customElements.define('emoji-picker', class extends dom.window.HTMLElement {});
+    dom.window.customElements.define(
+      'emoji-picker',
+      class extends dom.window.HTMLElement {
+        constructor() {
+          super();
+          const input = this.ownerDocument.createElement('input');
+          input.type = 'search';
+          input.className = 'search';
+          this.attachShadow({ mode: 'open' }).append(input);
+        }
+      }
+    );
   }
 }
 
@@ -158,6 +169,16 @@ test('+ opens the emoji picker and a pick reacts', async () => {
 test('the picker floats in the top layer and closes on Escape or an outside press', async () => {
   const { dom, state, click } = mountBar({ loadEmojiPicker: definePicker });
   const proto = dom.window.HTMLElement.prototype;
+  let searchFocusedWhileOpen = false;
+  const originalFocus = dom.window.HTMLInputElement.prototype.focus;
+  dom.window.HTMLInputElement.prototype.focus = function (opts) {
+    const root = this.getRootNode();
+    const host = root instanceof dom.window.ShadowRoot ? root.host : null;
+    if (this.classList.contains('search') && host?.dataset.shown === 'true') {
+      searchFocusedWhileOpen = true;
+    }
+    return originalFocus.call(this, opts);
+  };
   proto.showPopover = function showPopover() {
     if (!this.isConnected) {
       throw new dom.window.DOMException('Element is not connected', 'InvalidStateError');
@@ -180,7 +201,9 @@ test('the picker floats in the top layer and closes on Escape or an outside pres
   };
 
   const below = await openPicker(100);
+  assert.equal(searchFocusedWhileOpen, true, 'search is focused once the dialog is open');
   assert.equal(below.popover, 'manual');
+  dom.window.HTMLInputElement.prototype.focus = originalFocus;
   assert.equal(below.dataset.shown, 'true');
   assert.equal(below.style.top, '138px');
   assert.equal(below.style.left, '132px');
