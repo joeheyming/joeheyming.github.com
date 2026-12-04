@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import {
+  EMOJI_DATA_URL,
+  EMOJI_PICKER_URL,
   QUICK_EMOJI,
   createReactions,
   isReactionEmoji,
@@ -24,7 +26,16 @@ test('isReactionEmoji accepts one emoji and rejects text', () => {
   assert.equal(isReactionEmoji('👨‍👩‍👧‍👦👨‍👩‍👧‍👦'), false);
 });
 
-test('reaction bar lists counts and opens a tray with a free emoji field', async () => {
+test('the emoji picker and its data are pinned to exact versions', () => {
+  assert.match(EMOJI_PICKER_URL, /\/emoji-picker-element@\d+\.\d+\.\d+\//);
+  assert.match(EMOJI_DATA_URL, /\/emoji-picker-element-data@\d+\.\d+\.\d+\//);
+});
+
+/**
+ * A board bar for one post, with the picker module stubbed so no network runs.
+ * @param {{ loadEmojiPicker: (dom: JSDOM) => Promise<unknown> }} opts
+ */
+function mountBar(opts) {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', {
     url: 'https://posts.test/'
   });
@@ -42,8 +53,10 @@ test('reaction bar lists counts and opens a tray with a free emoji field', async
   /** @type {string[]} */
   const statuses = [];
   const post = { id: 'post-1', reactions: { '👍': 2 } };
-  /** @type {HTMLElement|null} */
-  let bar = null;
+  const state = {
+    /** @type {HTMLElement|null} */ bar: null,
+    /** @type {string} */ sig: ''
+  };
 
   const api = createReactions({
     submit: async (message) => {
@@ -52,30 +65,48 @@ test('reaction bar lists counts and opens a tray with a free emoji field', async
     setStatus: (msg) => {
       statuses.push(msg);
     },
+    // The board skips a note whose signature did not change.
     onChange: () => {
+      const sig = api.signature(post);
+      if (sig === state.sig) return;
+      state.sig = sig;
       const next = api.renderBar(post);
-      if (bar) bar.replaceWith(next);
-      bar = next;
-    }
+      if (state.bar) state.bar.replaceWith(next);
+      state.bar = next;
+    },
+    loadEmojiPicker: () => opts.loadEmojiPicker(dom)
   });
 
-  bar = api.renderBar(post);
-  document.body.append(bar);
+  state.bar = api.renderBar(post);
+  state.sig = api.signature(post);
+  document.body.append(state.bar);
+  const click = (selector) =>
+    state.bar
+      ?.querySelector(selector)
+      ?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  return { dom, api, post, sent, statuses, state, click };
+}
 
-  const chip = bar.querySelector('.react-chip');
-  assert.ok(chip);
-  assert.equal(chip?.textContent, '👍2');
-  assert.equal(bar.querySelector('.react-tray'), null);
+/** @param {JSDOM} dom */
+async function definePicker(dom) {
+  if (!dom.window.customElements.get('emoji-picker')) {
+    dom.window.customElements.define('emoji-picker', class extends dom.window.HTMLElement {});
+  }
+}
 
-  bar
-    .querySelector('.react-add')
-    ?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-  assert.ok(bar);
-  assert.equal(bar.querySelectorAll('.react-quick-btn').length, QUICK_EMOJI.length);
-  assert.ok(bar.querySelector('.react-custom'));
-  assert.equal(bar.querySelector('.react-add')?.getAttribute('aria-expanded'), 'true');
+test('reaction bar lists counts and the quick row reacts', async () => {
+  const { dom, api, post, sent, state, click } = mountBar({ loadEmojiPicker: definePicker });
 
-  const laugh = [...bar.querySelectorAll('.react-quick-btn')].find(
+  assert.equal(state.bar?.querySelector('.react-chip')?.textContent, '👍2');
+  assert.equal(state.bar?.querySelector('.react-tray'), null);
+
+  click('.react-add');
+  assert.equal(state.bar?.querySelectorAll('.react-quick-btn').length, QUICK_EMOJI.length);
+  assert.equal(state.bar?.querySelector('input'), null);
+  assert.equal(state.bar?.querySelector('emoji-picker'), null);
+  assert.equal(state.bar?.querySelector('.react-add')?.getAttribute('aria-expanded'), 'true');
+
+  const laugh = [...(state.bar?.querySelectorAll('.react-quick-btn') || [])].find(
     (button) => button.textContent === '😂'
   );
   assert.ok(laugh);
@@ -87,18 +118,109 @@ test('reaction bar lists counts and opens a tray with a free emoji field', async
   assert.equal(sent[0].delta, 1);
   assert.equal(sent[0].targetId, 'post-1');
   assert.match(sent[0].reactId, /^react-/);
-  assert.equal(bar?.querySelector('.react-tray'), null);
-  const labels = [...(bar?.querySelectorAll('.react-chip') || [])].map((node) => node.textContent);
+  assert.equal(state.bar?.querySelector('.react-tray'), null);
+  const labels = [...(state.bar?.querySelectorAll('.react-chip') || [])].map(
+    (node) => node.textContent
+  );
   assert.deepEqual(labels.sort(), ['👍2', '😂1']);
   assert.equal(reactionTotal(api.displayReactions(post)), 3);
+});
 
-  bar
-    ?.querySelector('.react-add')
-    ?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-  const custom = bar?.querySelector('.react-custom');
-  assert.ok(custom instanceof dom.window.HTMLInputElement);
-  custom.value = 'nope';
-  custom.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  assert.deepEqual(statuses, ["That's not an emoji"]);
+test('+ opens the emoji picker and a pick reacts', async () => {
+  const { dom, sent, state, click } = mountBar({ loadEmojiPicker: definePicker });
+
+  click('.react-add');
+  const more = state.bar?.querySelector('.react-more');
+  assert.equal(more?.textContent, '', 'the opener is not a + emoji');
+  assert.equal(more?.getAttribute('aria-label'), 'More emoji');
+  assert.equal(more?.getAttribute('aria-expanded'), 'false');
+  click('.react-more');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  const picker = state.bar?.querySelector('emoji-picker');
+  assert.ok(picker);
+  assert.equal(picker.getAttribute('data-source'), EMOJI_DATA_URL);
+  assert.ok(picker.classList.contains('light'));
+  assert.equal(state.bar?.querySelector('.react-more')?.getAttribute('aria-expanded'), 'true');
+
+  picker.dispatchEvent(
+    new dom.window.CustomEvent('emoji-click', { detail: { unicode: '🦃' }, bubbles: true })
+  );
+  await Promise.resolve();
   assert.equal(sent.length, 1);
+  assert.equal(sent[0].emoji, '🦃');
+  assert.equal(state.bar?.querySelector('.react-tray'), null);
+
+  click('.react-add');
+  assert.equal(state.bar?.querySelector('emoji-picker'), null);
+});
+
+test('the picker floats in the top layer and closes on Escape or an outside press', async () => {
+  const { dom, state, click } = mountBar({ loadEmojiPicker: definePicker });
+  const proto = dom.window.HTMLElement.prototype;
+  proto.showPopover = function showPopover() {
+    if (!this.isConnected) {
+      throw new dom.window.DOMException('Element is not connected', 'InvalidStateError');
+    }
+    this.dataset.shown = 'true';
+  };
+  dom.window.innerHeight = 600;
+  dom.window.innerWidth = 800;
+  const rect = (top) => () => ({ top, bottom: top + 32, left: 400, right: 432 });
+  const openPicker = async (anchorTop) => {
+    click('.react-add');
+    dom.window.HTMLButtonElement.prototype.getBoundingClientRect = rect(anchorTop);
+    Object.defineProperty(proto, 'offsetWidth', { configurable: true, get: () => 300 });
+    Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => 320 });
+    click('.react-more');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const picker = state.bar?.querySelector('emoji-picker');
+    assert.ok(picker);
+    return picker;
+  };
+
+  const below = await openPicker(100);
+  assert.equal(below.popover, 'manual');
+  assert.equal(below.dataset.shown, 'true');
+  assert.equal(below.style.top, '138px');
+  assert.equal(below.style.left, '132px');
+
+  below.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true }));
+  assert.ok(state.bar?.querySelector('emoji-picker'), 'a press inside keeps it open');
+  below.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(state.bar?.querySelector('emoji-picker'), null);
+  assert.ok(state.bar?.querySelector('.react-tray'), 'Escape closes only the picker');
+
+  click('.react-add');
+  const above = await openPicker(500);
+  assert.equal(above.style.top, '174px', 'no room below, so it sits above the +');
+  document.body.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true }));
+  assert.equal(state.bar?.querySelector('emoji-picker'), null);
+});
+
+test('a picker that fails to load says so and can be tried again', async () => {
+  let attempts = 0;
+  const { statuses, state, click } = mountBar({
+    loadEmojiPicker: async (dom) => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('offline');
+      await definePicker(dom);
+    }
+  });
+  const previousError = console.error;
+  console.error = () => {};
+
+  click('.react-add');
+  click('.react-more');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(statuses, ["Emoji didn't load — try again"]);
+  assert.equal(state.bar?.querySelector('emoji-picker'), null);
+  const more = state.bar?.querySelector('.react-more');
+  assert.equal(more?.hasAttribute('disabled'), false);
+  assert.equal(more?.hasAttribute('aria-busy'), false);
+
+  click('.react-more');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.ok(state.bar?.querySelector('emoji-picker'));
+  console.error = previousError;
 });

@@ -474,6 +474,10 @@ body {
   pointer-events: none !important;
 }
 
+.post:has(emoji-picker) {
+  touch-action: pan-y;
+}
+
 .post {
   position: absolute;
   width: clamp(230px, 28vw, 310px);
@@ -716,7 +720,7 @@ body {
 .react-chip:focus-visible,
 .react-add:focus-visible,
 .react-quick-btn:focus-visible,
-.react-custom:focus-visible {
+.react-more:focus-visible {
   outline: 2px solid var(--focus-ring-inner);
   outline-offset: 1px;
 }
@@ -741,15 +745,65 @@ body {
   font-size: 1rem;
 }
 
-.react-custom {
-  width: 100%;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid rgba(41, 36, 25, 0.18);
+.react-more {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px dashed rgba(41, 36, 25, 0.55);
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.35);
+  background: transparent;
   color: var(--note-ink);
-  font: inherit;
-  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.react-more::before {
+  content: '';
+  width: 0.72rem;
+  height: 0.72rem;
+  background: linear-gradient(currentColor, currentColor) 0 0 / 0.24rem 0.24rem no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 0 / 0.24rem 0.24rem no-repeat,
+    linear-gradient(currentColor, currentColor) 0 100% / 0.24rem 0.24rem no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 100% / 0.24rem 0.24rem no-repeat;
+}
+
+.react-more[aria-expanded='true'] {
+  border-style: solid;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.react-picker {
+  width: min(19rem, calc(100vw - 16px));
+  height: 20rem;
+  cursor: auto;
+  --num-columns: 7;
+  --emoji-size: 1.25rem;
+  --emoji-padding: 0.35rem;
+  --border-radius: 8px;
+  --background: rgba(255, 255, 255, 0.82);
+  --border-color: rgba(41, 36, 25, 0.18);
+  --button-hover-background: rgba(41, 36, 25, 0.1);
+  --button-active-background: rgba(41, 36, 25, 0.16);
+  --indicator-color: var(--note-ink);
+  --input-border-color: rgba(41, 36, 25, 0.3);
+  --input-font-color: var(--note-ink);
+  --input-font-size: 0.9rem;
+  --outline-color: var(--note-ink);
+}
+
+.react-picker:popover-open {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(41, 36, 25, 0.35);
+  --background: #fffdf6;
 }
 
 @media (hover: none) {

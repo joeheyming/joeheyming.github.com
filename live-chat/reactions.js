@@ -11,9 +11,9 @@
 
 import {
   QUICK_EMOJI,
-  MAX_EMOJI_UNITS,
   MAX_DISTINCT_REACTIONS,
   MAX_RECENT_REACT_IDS,
+  appendEmojiPicker,
   formatReactionCount,
   isReactId,
   isReactionEmoji,
@@ -205,7 +205,8 @@ export function seenReactIds(messages) {
  *   submit: (message: { targetId: string, emoji: string, delta: 1|-1, reactId: string }) => Promise<void>,
  *   setStatus: (msg: string, isError?: boolean) => void,
  *   onChange: () => void,
- *   foldLocally?: boolean
+ *   foldLocally?: boolean,
+ *   loadEmojiPicker?: () => Promise<unknown>
  * }} ChatReactionDeps
  */
 
@@ -219,6 +220,7 @@ export function createChatReactions(deps) {
   const retryIds = new Map();
   /** @type {string|null} */
   let openMessageId = null;
+  let pickerOpen = false;
 
   function loadMine() {
     try {
@@ -307,7 +309,10 @@ export function createChatReactions(deps) {
       .filter((item) => item.messageId === message.id)
       .map((item) => `${item.emoji}${item.delta}`)
       .join(',');
-    return `${entries}#${mineKey}#${pendingKey}#${openMessageId === message.id ? 'open' : ''}`;
+    const open = openMessageId === message.id;
+    return `${entries}#${mineKey}#${pendingKey}#${open ? 'open' : ''}${
+      open && pickerOpen ? '#picker' : ''
+    }`;
   }
 
   /**
@@ -363,6 +368,7 @@ export function createChatReactions(deps) {
     });
     setMine(message.id, normalized, delta > 0 ? reactId : null);
     openMessageId = null;
+    pickerOpen = false;
     deps.onChange();
 
     try {
@@ -406,16 +412,8 @@ export function createChatReactions(deps) {
     add.setAttribute('aria-expanded', openMessageId === message.id ? 'true' : 'false');
     add.addEventListener('click', () => {
       openMessageId = openMessageId === message.id ? null : message.id;
+      pickerOpen = false;
       deps.onChange();
-      if (openMessageId === message.id && typeof globalThis.requestAnimationFrame === 'function') {
-        globalThis.requestAnimationFrame(() => {
-          const escape = globalThis.CSS?.escape || ((value) => value);
-          const field = document.querySelector(
-            `[data-id="${escape(message.id)}"] .live-chat__react-custom`
-          );
-          if (field instanceof HTMLInputElement) field.focus();
-        });
-      }
     });
     bar.append(add);
 
@@ -472,39 +470,23 @@ export function createChatReactions(deps) {
       quick.append(button);
     }
 
-    const field = document.createElement('input');
-    field.type = 'text';
-    field.className = 'live-chat__react-custom';
-    field.maxLength = MAX_EMOJI_UNITS;
-    field.placeholder = 'Or type an emoji';
-    field.setAttribute('aria-label', 'Type an emoji');
-    field.autocomplete = 'off';
-    field.enterKeyHint = 'send';
-    for (const type of ['keydown', 'keyup', 'keypress']) {
-      field.addEventListener(type, (event) => event.stopPropagation());
-    }
-
-    const commit = () => {
-      const value = field.value.trim();
-      if (!value) return;
-      if (!isReactionEmoji(value)) {
-        deps.setStatus("That's not an emoji", true);
-        return;
-      }
-      field.value = '';
-      void react(message, value, { toggle: false });
-    };
-    field.addEventListener('input', () => {
-      if (isReactionEmoji(field.value.trim())) commit();
+    tray.append(quick);
+    appendEmojiPicker(quick, tray, {
+      moreClass: 'live-chat__react-more',
+      pickerClass: 'live-chat__react-picker',
+      theme: 'dark',
+      open: pickerOpen,
+      setOpen: (open) => {
+        if (openMessageId !== message.id) return;
+        pickerOpen = open;
+        deps.onChange();
+      },
+      onPick: (emoji) => {
+        void react(message, emoji);
+      },
+      setStatus: deps.setStatus,
+      loadPicker: deps.loadEmojiPicker
     });
-    field.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        commit();
-      }
-    });
-
-    tray.append(quick, field);
     return tray;
   }
 

@@ -212,21 +212,57 @@
   font-size: 14px;
 }
 
-.live-chat__react-custom {
-  width: 100%;
-  border: 1px solid var(--lc-border);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.35);
+.live-chat__react-more {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px dashed rgba(255, 255, 255, 0.45);
+  border-radius: 4px;
+  background: transparent;
   color: var(--lc-text);
-  padding: 4px 8px;
-  font: inherit;
-  outline: none;
+  cursor: pointer;
+}
+
+.live-chat__react-more::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: linear-gradient(currentColor, currentColor) 0 0 / 3px 3px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 0 / 3px 3px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 100% / 3px 3px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 100% / 3px 3px no-repeat;
+}
+
+.live-chat__react-more[aria-expanded='true'] {
+  border-style: solid;
+  background: rgba(125, 211, 252, 0.18);
+}
+
+.live-chat__react-picker {
+  width: 100%;
+  height: 15rem;
+  --num-columns: 7;
+  --emoji-size: 1.125rem;
+  --emoji-padding: 0.3rem;
+  --border-radius: 8px;
+  --background: var(--lc-bg-solid);
+  --border-color: var(--lc-border);
+  --indicator-color: var(--lc-accent);
+  --input-border-color: var(--lc-border);
+  --input-font-color: var(--lc-text);
+  --input-placeholder-color: var(--lc-muted);
+  --input-font-size: 13px;
+  --outline-color: var(--lc-accent);
 }
 
 .live-chat__react:focus-visible,
 .live-chat__react-add:focus-visible,
 .live-chat__react-quick-btn:focus-visible,
-.live-chat__react-custom:focus-visible {
+.live-chat__react-more:focus-visible {
   outline: 2px solid var(--lc-accent);
   outline-offset: 1px;
 }

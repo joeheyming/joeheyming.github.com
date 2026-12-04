@@ -7,6 +7,99 @@
 export const FAR_ZOOM = 0.7;
 
 /**
+ * @typedef {{ id?: string, ts?: number, x: number, y: number }} FramedPost
+ * @typedef {{ left: number, top: number, right: number, bottom: number }} ScreenRect
+ */
+
+/**
+ * True when `rect` covers enough of `viewport` to count as on screen.
+ * A thin sliver does not.
+ * @param {ScreenRect} viewport
+ * @param {ScreenRect} rect
+ * @param {number} [minOverlap]
+ */
+export function viewportShowsRect(viewport, rect, minOverlap = 80) {
+  const width = rect.right - rect.left;
+  const height = rect.bottom - rect.top;
+  if (width < 1 || height < 1) return false;
+  const overlapX = Math.min(viewport.right, rect.right) - Math.max(viewport.left, rect.left);
+  const overlapY = Math.min(viewport.bottom, rect.bottom) - Math.max(viewport.top, rect.top);
+  if (overlapX <= 0 || overlapY <= 0) return false;
+  return (
+    overlapX >= Math.min(minOverlap, width * 0.5) && overlapY >= Math.min(minOverlap, height * 0.5)
+  );
+}
+
+/**
+ * Newest posts that still sit together. Farther notes are skipped so the
+ * opening view stays on the recent cluster instead of the whole cork.
+ * @param {FramedPost[]} posts
+ * @param {{ span?: number, limit?: number }} [opts]
+ * @returns {FramedPost[]}
+ */
+export function recentPostsInFrame(posts, opts = {}) {
+  const span = opts.span ?? 0.28;
+  const limit = opts.limit ?? 8;
+  const sorted = posts
+    .filter((post) => Number.isFinite(Number(post.x)) && Number.isFinite(Number(post.y)))
+    .map((post) => ({
+      ...post,
+      x: Number(post.x),
+      y: Number(post.y),
+      ts: Number(post.ts) || 0
+    }))
+    .sort((a, b) => b.ts - a.ts || String(a.id).localeCompare(String(b.id)));
+  if (!sorted.length || limit < 1) return [];
+
+  const chosen = [sorted[0]];
+  let minX = sorted[0].x;
+  let maxX = sorted[0].x;
+  let minY = sorted[0].y;
+  let maxY = sorted[0].y;
+  for (const post of sorted.slice(1)) {
+    if (chosen.length >= limit) break;
+    const nextMinX = Math.min(minX, post.x);
+    const nextMaxX = Math.max(maxX, post.x);
+    const nextMinY = Math.min(minY, post.y);
+    const nextMaxY = Math.max(maxY, post.y);
+    if (nextMaxX - nextMinX > span || nextMaxY - nextMinY > span) continue;
+    chosen.push(post);
+    minX = nextMinX;
+    maxX = nextMaxX;
+    minY = nextMinY;
+    maxY = nextMaxY;
+  }
+  return chosen;
+}
+
+/**
+ * Camera that fits a world-space rectangle in the board viewport.
+ * Does not zoom in past `maxZoom` (default 1).
+ * @param {ScreenRect} worldRect
+ * @param {{ width: number, height: number }} viewport
+ * @param {{ minZoom?: number, maxZoom?: number, padding?: number }} [opts]
+ * @returns {{ x: number, y: number, zoom: number }}
+ */
+export function cameraFramingRect(worldRect, viewport, opts = {}) {
+  const minZoom = opts.minZoom ?? FAR_ZOOM;
+  const maxZoom = opts.maxZoom ?? 1;
+  const padding = opts.padding ?? 48;
+  const contentW = Math.max(1, worldRect.right - worldRect.left);
+  const contentH = Math.max(1, worldRect.bottom - worldRect.top);
+  const availW = Math.max(1, viewport.width - padding * 2);
+  const availH = Math.max(1, viewport.height - padding * 2);
+  const fit = Math.min(availW / contentW, availH / contentH);
+  const zoom = Math.min(maxZoom, Math.max(minZoom, fit));
+  const cx = (worldRect.left + worldRect.right) / 2;
+  const cy = (worldRect.top + worldRect.bottom) / 2;
+  return {
+    x: viewport.width / 2 - cx * zoom,
+    y: viewport.height / 2 - cy * zoom,
+    zoom
+  };
+}
+
+/**
  * @typedef {{
  *   getBoard: () => HTMLElement|null,
  *   camera: { x: number, y: number, zoom: number },
@@ -24,6 +117,7 @@ export const FAR_ZOOM = 0.7;
  */
 export function createBoardCamera(deps) {
   let cameraReady = false;
+  let userAdjustedView = false;
 
   /**
    * @type {{
@@ -49,6 +143,56 @@ export function createBoardCamera(deps) {
 
   function isCameraReady() {
     return cameraReady;
+  }
+
+  function hasUserAdjustedView() {
+    return userAdjustedView;
+  }
+
+  /**
+   * Pan and zoom so these notes sit together. Stays at or below zoom 1.
+   * @param {HTMLElement[]} elements
+   * @param {{ minZoom?: number, padding?: number }} [opts]
+   * @returns {boolean}
+   */
+  function frameElements(elements, opts = {}) {
+    const board = deps.getBoard();
+    if (!board || elements.length === 0) return false;
+    const boardRect = board.getBoundingClientRect();
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const el of elements) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) continue;
+      left = Math.min(left, rect.left);
+      top = Math.min(top, rect.top);
+      right = Math.max(right, rect.right);
+      bottom = Math.max(bottom, rect.bottom);
+    }
+    if (!Number.isFinite(left)) return false;
+
+    const z = deps.camera.zoom || 1;
+    const framed = cameraFramingRect(
+      {
+        left: (left - boardRect.left - deps.camera.x) / z,
+        top: (top - boardRect.top - deps.camera.y) / z,
+        right: (right - boardRect.left - deps.camera.x) / z,
+        bottom: (bottom - boardRect.top - deps.camera.y) / z
+      },
+      { width: board.clientWidth, height: board.clientHeight },
+      {
+        minZoom: opts.minZoom ?? FAR_ZOOM,
+        maxZoom: Math.min(1, deps.CONFIG.maxZoom || 1),
+        padding: opts.padding ?? 48
+      }
+    );
+    deps.camera.zoom = clampZoom(framed.zoom);
+    deps.camera.x = framed.x;
+    deps.camera.y = framed.y;
+    applyCamera();
+    return true;
   }
 
   function clampZoom(value) {
@@ -178,6 +322,7 @@ export function createBoardCamera(deps) {
       'wheel',
       (event) => {
         if (deps.getArchiveOpen()) return;
+        userAdjustedView = true;
         event.preventDefault();
         const factor = Math.exp(-event.deltaY * 0.0011);
         zoomAtClient(event.clientX, event.clientY, deps.camera.zoom * factor);
@@ -230,6 +375,7 @@ export function createBoardCamera(deps) {
         const ratio = next.distance / Math.max(1, pinchState.distance);
         const zoom = clampZoom(pinchState.zoom * ratio);
         const boardRect = board.getBoundingClientRect();
+        userAdjustedView = true;
         deps.camera.zoom = zoom;
         deps.camera.x = next.midX - boardRect.left - pinchState.worldX * zoom;
         deps.camera.y = next.midY - boardRect.top - pinchState.worldY * zoom;
@@ -241,6 +387,7 @@ export function createBoardCamera(deps) {
       event.preventDefault();
       const dx = event.clientX - boardGesture.startX;
       const dy = event.clientY - boardGesture.startY;
+      if (Math.hypot(dx, dy) >= 8) userAdjustedView = true;
       deps.camera.x = boardGesture.originPanX + dx;
       deps.camera.y = boardGesture.originPanY + dy;
       applyCamera();
@@ -302,9 +449,11 @@ export function createBoardCamera(deps) {
     panCameraToNormalized,
     centerElement,
     centerCameraOnWorld,
+    frameElements,
     pointInView,
     boardPointFromClient,
     clampZoom,
-    isCameraReady
+    isCameraReady,
+    hasUserAdjustedView
   };
 }
