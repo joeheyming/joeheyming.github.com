@@ -96,10 +96,36 @@ export function appendEmojiPicker(quick, tray, opts) {
   }
   tray.append(picker);
   if (opts.float) floatPicker(picker, more, () => opts.setOpen(false));
+  else focusPickerSearch(picker);
 }
 
 const PICKER_GAP = 6;
 const PICKER_MARGIN = 8;
+
+/**
+ * The search field lives in the picker's shadow tree, which is built when the
+ * element connects. Focus is ignored while a popover is still closed, so
+ * callers run this after the dialog is shown.
+ * @param {HTMLElement} picker
+ */
+function focusPickerSearch(picker) {
+  const focus = () => {
+    if (!picker.isConnected) return false;
+    const input = picker.shadowRoot?.querySelector('input.search');
+    if (!(input instanceof HTMLInputElement)) return false;
+    input.focus({ preventScroll: true });
+    return true;
+  };
+  if (focus()) return;
+  queueMicrotask(() => {
+    if (focus() || !picker.isConnected) return;
+    const frame = document.defaultView?.requestAnimationFrame;
+    if (typeof frame !== 'function') return;
+    frame(() => {
+      if (picker.isConnected) focus();
+    });
+  });
+}
 
 /**
  * Lifts the picker into the top layer so the note's scroll box cannot clip
@@ -165,6 +191,7 @@ function floatPicker(picker, anchor, close) {
     }
     opened = true;
     place();
+    focusPickerSearch(picker);
     document.addEventListener('pointerdown', dismiss, true);
     document.addEventListener('wheel', dismiss, { capture: true, passive: true });
     view.addEventListener('resize', onResize);
