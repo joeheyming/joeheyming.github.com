@@ -653,6 +653,24 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
     assert.ok(note, 'expected an explanatory note');
     assert.match(note.textContent, /Pick a ROM from the collection/i);
   });
+
+  it('shows a desktop download link for 3DS and does not fetch a ROM', async () => {
+    await bootShell('https://x/emulator/3ds/?rom=Mario');
+
+    assert.equal(ia.listCalls, 0);
+    assert.equal(ia.loadRomCalls, 0);
+    assert.deepEqual(launched, []);
+    const link = window.document.querySelector('#boot-card a.btn-primary');
+    assert.ok(link, 'expected a download button');
+    assert.equal(link.getAttribute('href'), 'https://azahar-emu.org/pages/download/');
+    assert.match(link.textContent, /Download Azahar/);
+    assert.match(
+      window.document.querySelector('#boot-card').textContent,
+      /do not run on this page/
+    );
+    assert.equal(window.document.querySelector('rom-browser'), null);
+    window.close();
+  });
 });
 
 describe('emulator shell launches streamed ROMs and still fetches BIOS', () => {

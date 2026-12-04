@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+
+    <title>Nintendo 3DS — Not in the Browser 🎮</title>
+    <meta name="theme-color" content="#FAFAFA" />
+    <meta name="author" content="Joe Heyming" />
+    <meta name="robots" content="index, follow" />
+    <meta name="language" content="English" />
+    <meta name="description" content="Nintendo 3DS games do not run in this browser. Download Azahar, a free emulator for Windows, macOS, Linux, and Android, and play on your computer." />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Joe Heyming - Retro Emulator" />
+    <meta property="og:title" content="Nintendo 3DS — Not in the Browser 🎮" />
+    <meta property="og:description" content="Nintendo 3DS games do not run in this browser. Download Azahar, a free emulator for Windows, macOS, Linux, and Android, and play on your computer." />
+    <meta property="og:url" content="https://joeheyming.github.io/emulator/3ds/" />
+    <meta property="og:image" content="https://joeheyming.github.io/emulator/3ds/3ds-preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Nintendo 3DS, with a link to the desktop emulator"
+    />
+    <meta property="og:locale" content="en_US" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@joeheyming" />
+    <meta name="twitter:creator" content="@joeheyming" />
+    <meta name="twitter:title" content="Nintendo 3DS — Not in the Browser 🎮" />
+    <meta name="twitter:description" content="Nintendo 3DS games do not run in this browser. Download Azahar, a free emulator for Windows, macOS, Linux, and Android, and play on your computer." />
+    <meta name="twitter:image" content="https://joeheyming.github.io/emulator/3ds/3ds-preview.png" />
+
+    <link rel="canonical" href="https://joeheyming.github.io/emulator/3ds/" />
+    <link rel="manifest" href="/emulator/manifest.json" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Emulator" />
+
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎮</text></svg>"
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "name": "Nintendo 3DS",
+            "description": "Nintendo 3DS games do not run in this browser. Download Azahar, a free emulator for Windows, macOS, Linux, and Android, and play on your computer.",
+            "url": "https://joeheyming.github.io/emulator/3ds/"
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Joe Heyming",
+                "item": "https://joeheyming.github.io/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "name": "Retro Game Emulator",
+                "item": "https://joeheyming.github.io/emulator/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 3,
+                "name": "Nintendo 3DS"
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <script src="/coi-serviceworker.js"></script>
+
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q62Q3E20Y0"></script>
+    <script src="/analytics.js"></script>
+    <script src="/site.js" data-nav-size="compact" data-share-fab="off"></script>
+
+    <script src="/emulator/leanback.js"></script>
+    <script src="/emulator/consoles.js"></script>
+    <script src="/emulator/internet-archive.js"></script>
+    <script src="/emulator/rom-acquire.js"></script>
+    <script src="/emulator/games-sheet.js"></script>
+    <script src="/emulator/resumes.js"></script>
+    <script src="/emulator/rom-browser.js"></script>
+    <script src="/shared/breadcrumbs.js"></script>
+    <script src="/emulator/bios.js"></script>
+    <script src="/emulator/launch.js"></script>
+
+    <link rel="stylesheet" href="/emulator/emulator.css" />
+
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&family=JetBrains+Mono:wght@400;500;600&display=optional"
+    />
+    <link rel="stylesheet" href="/brand.css" />
+    <link rel="stylesheet" href="/shared/breadcrumbs.css" />
+  </head>
+
+  <body>
+    <header class="app-header" id="emu-header">
+      <nav id="emu-breadcrumbs" class="app-breadcrumbs" aria-label="Breadcrumb"></nav>
+    </header>
+
+    <input
+      type="file"
+      id="romFileInput"
+      class="hidden-input"
+      accept=".zip,.7z"
+    />
+    <input type="file" id="biosFileInput" class="hidden-input" accept=".zip,.7z,.bin" />
+
+    <!-- Static fallback for crawlers / no-JS; launch.js replaces #brand / #boot-card. -->
+    <div id="boot">
+      <div class="brand" id="brand">
+        <img class="brand-logo" src="https://commons.wikimedia.org/wiki/Special:FilePath/Nintendo-3DS-AquaOpen.png?width=320" alt="" width="320" height="180" />
+        <h1>
+          Nintendo 3DS
+          <span class="sub">Not in the browser</span>
+        </h1>
+      </div>
+
+      <div class="boot-card" id="boot-card">
+        <h2>Not in this browser</h2>
+        <p class="picker-help">
+          Nintendo 3DS games do not run on this page. Play them in Azahar, a free emulator for your computer or Android device.
+        </p>
+        <div class="btn-stack">
+          <a class="btn btn-primary" href="https://azahar-emu.org/pages/download/" target="_blank" rel="noopener noreferrer">Download Azahar</a>
+        </div>
+        <p class="picker-help">
+          Windows, macOS, Linux, and Android. Load a game you dumped from a 3DS you own.
+        </p>
+        <p class="picker-help"><a href="/emulator/">All consoles</a></p>
+      </div>
+    </div>
+
+    <div id="game-container">
+      <div id="game"></div>
+    </div>
+
+    <div class="share-overlay">
+      <share-button label="📤 Share" theme="retro"></share-button>
+    </div>
+  </body>
+</html>
