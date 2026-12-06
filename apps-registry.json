@@ -1116,6 +1116,32 @@
     "geo": true
   },
   {
+    "id": "rubiks-cube",
+    "name": "Rubik's Cube 🧊",
+    "shortName": "Rubik's Cube",
+    "description": "Solve a scrambled 3D cube, against the clock or with a coach",
+    "detailedDescription": "A 3D Rubik's Cube that opens already scrambled. Drag a face or a middle row to turn it, race the clock, undo, and ask for a hint. Stuck? The coach solves any cube in small named steps, you can enter your own cube, and Learn mode teaches the beginner's method with picture lessons. Free, no ads, runs in your browser.",
+    "icon": "🧊",
+    "path": "./rubiks-cube/",
+    "category": "game",
+    "gradient": "from-cyan-400/20 to-blue-500/20",
+    "border": "border-cyan-500/30 hover:border-cyan-400/50",
+    "taskbarGradient": "from-cyan-600 to-blue-800",
+    "taskbarText": "text-white",
+    "defaultWidth": 900,
+    "defaultHeight": 720,
+    "tags": ["puzzle", "rubiks", "cube", "3d", "solver", "speedcubing", "logic", "learn"],
+    "related": ["2048", "sudoku", "untangle", "minesweeper", "chess", "calculator"],
+    "shareCategory": "game",
+    "pwaShortcut": {
+      "name": "Rubik's Cube",
+      "short_name": "Cube",
+      "description": "Solve a scrambled 3D Rubik's Cube"
+    },
+    "appTier": "experience",
+    "geo": true
+  },
+  {
     "id": "untangle",
     "name": "Untangle 🪢",
     "shortName": "Untangle",

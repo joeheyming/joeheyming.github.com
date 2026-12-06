@@ -1460,6 +1460,12 @@ const PAGES = [
     url: `${BASE_URL}/emulator/3ds/`,
     output: 'emulator/3ds/3ds-preview.png',
     title: 'Nintendo 3DS'
+  },
+  // --- synced from apps-registry.json ---
+  {
+    url: `${BASE_URL}/rubiks-cube/`,
+    output: 'rubiks-cube/rubiks-cube-preview.png',
+    title: "Rubik's Cube"
   }
 ];
 

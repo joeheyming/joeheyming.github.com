@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e1117" />
+    <title>3D Rubik's Cube — Play, Solve &amp; Learn 🧊</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧊</text></svg>"
+    />
+    <link rel="stylesheet" href="index.css" />
+
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q62Q3E20Y0"></script>
+    <script src="/analytics.js"></script>
+    <script src="/site.js" data-nav-size="compact"></script>
+
+    <meta
+      name="description"
+      content="Play a 3D Rubik's Cube in your browser. Drag the faces, beat the clock, and get a hint or a step-by-step solution when you are stuck. Learner mode teaches the beginner's method. Free, no ads."
+    />
+    <meta name="author" content="Joe Heyming" />
+    <meta name="robots" content="index, follow" />
+    <meta
+      name="keywords"
+      content="rubik's cube, 3d rubik's cube, play rubik's cube online, cube solver, cube timer, learn to solve a rubik's cube, beginner method, free, no ads"
+    />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Joe Heyming" />
+    <meta property="og:title" content="3D Rubik's Cube — Play, Solve &amp; Learn 🧊" />
+    <meta
+      property="og:description"
+      content="A 3D Rubik's Cube to scramble, solve and time. Hints, a step-by-step coach, and a learner mode. Free, in your browser."
+    />
+    <meta property="og:url" content="https://joeheyming.github.io/rubiks-cube/" />
+    <meta
+      property="og:image"
+      content="https://joeheyming.github.io/rubiks-cube/rubiks-cube-preview.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A scrambled 3D Rubik's cube ready to play" />
+    <meta property="og:locale" content="en_US" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@joeheyming" />
+    <meta name="twitter:creator" content="@joeheyming" />
+    <meta name="twitter:title" content="3D Rubik's Cube — Play, Solve &amp; Learn 🧊" />
+    <meta
+      name="twitter:description"
+      content="A 3D Rubik's Cube to scramble, solve and time, with hints and a learner mode."
+    />
+    <meta
+      name="twitter:image"
+      content="https://joeheyming.github.io/rubiks-cube/rubiks-cube-preview.png"
+    />
+
+    <link rel="canonical" href="https://joeheyming.github.io/rubiks-cube/" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "3D Rubik's Cube",
+            "applicationCategory": "GameApplication",
+            "operatingSystem": "Web Browser",
+            "description": "Play a 3D Rubik's Cube you can drag, race the clock, get a step-by-step solution for any scramble or your own cube, and learn the beginner's method.",
+            "url": "https://joeheyming.github.io/rubiks-cube/",
+            "author": {
+              "@type": "Person",
+              "name": "Joe Heyming",
+              "url": "https://joeheyming.github.io/"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "inLanguage": "en"
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Joe Heyming",
+                "item": "https://joeheyming.github.io/"
+              },
+              { "@type": "ListItem", "position": 2, "name": "Rubik's Cube" }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body data-mode="play">
+    <a class="skip-link" href="#panel">Skip to the controls</a>
+
+    <header class="site-head">
+      <h1>Rubik&rsquo;s Cube</h1>
+      <p class="tagline">
+        Drag a face to turn it. Scramble, solve, beat your best time. Stuck? Ask for a hint or a
+        full solution. New to cubes? Learn mode teaches the beginner&rsquo;s method.
+      </p>
+      <div class="tabs" role="tablist" aria-label="Modes">
+        <button type="button" role="tab" id="tab-play" data-tab="play" aria-controls="panel">
+          Play
+        </button>
+        <button type="button" role="tab" id="tab-solve" data-tab="solve" aria-controls="panel">
+          Solve it for me
+        </button>
+        <button type="button" role="tab" id="tab-learn" data-tab="learn" aria-controls="panel">
+          Learn
+        </button>
+      </div>
+      <div class="tabs subtabs" role="tablist" aria-label="Lessons">
+        <button type="button" role="tab" id="tab-moves" data-tab="moves" aria-controls="panel">
+          <span class="tab-num">0</span>
+          Moves
+        </button>
+        <button type="button" role="tab" id="tab-cross" data-tab="cross" aria-controls="panel">
+          <span class="tab-num">1</span>
+          Cross
+        </button>
+        <button type="button" role="tab" id="tab-corners" data-tab="corners" aria-controls="panel">
+          <span class="tab-num">2</span>
+          Corners
+        </button>
+        <button type="button" role="tab" id="tab-layer2" data-tab="layer2" aria-controls="panel">
+          <span class="tab-num">3</span>
+          Layer 2
+        </button>
+        <button type="button" role="tab" id="tab-ycross" data-tab="ycross" aria-controls="panel">
+          <span class="tab-num">4</span>
+          Y cross
+        </button>
+        <button type="button" role="tab" id="tab-yface" data-tab="yface" aria-controls="panel">
+          <span class="tab-num">5</span>
+          Y face
+        </button>
+        <button type="button" role="tab" id="tab-jperm" data-tab="jperm" aria-controls="panel">
+          <span class="tab-num">6</span>
+          J-perm
+        </button>
+        <button type="button" role="tab" id="tab-uperm" data-tab="uperm" aria-controls="panel">
+          <span class="tab-num">7</span>
+          U-perm
+        </button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="stage" aria-label="Cube and player">
+        <div class="stage-top">
+          <div class="chips" role="group" aria-label="Display options">
+            <button type="button" class="chip" data-chip="letters" aria-pressed="true">
+              Letters
+            </button>
+            <button type="button" class="chip" data-chip="focus" aria-pressed="true">Focus</button>
+            <button type="button" class="chip" data-chip="arrows" aria-pressed="true">
+              Arrows
+            </button>
+          </div>
+          <button type="button" class="chip" id="flip" aria-pressed="false">See bottom</button>
+        </div>
+
+        <div id="cube" class="cube-host"></div>
+
+        <div class="caption" id="caption">
+          <div class="badge" id="badge" aria-hidden="true">&ndash;</div>
+          <div class="caption-text" aria-live="polite">
+            <div class="cap-move" id="cap-move"></div>
+            <div class="cap-title" id="cap-title"></div>
+            <div class="cap-desc" id="cap-desc"></div>
+          </div>
+        </div>
+
+        <div class="strip" id="strip" aria-label="Moves"></div>
+
+        <div class="controls" id="controls">
+          <button type="button" class="btn" data-ctl="restart">Restart</button>
+          <button type="button" class="btn" data-ctl="back">Back</button>
+          <button type="button" class="btn primary" data-ctl="play">Play</button>
+          <button type="button" class="btn" data-ctl="next">Next</button>
+        </div>
+        <label class="speed" id="speed-row">
+          <span>Speed</span>
+          <input id="speed" type="range" min="0.5" max="4" step="0.25" value="1" />
+          <output id="speed-out" for="speed">1x</output>
+        </label>
+      </section>
+
+      <section class="panel" id="panel" role="tabpanel" tabindex="-1" aria-label="Controls">
+        <noscript>The cube needs JavaScript to draw the cube and run the lessons.</noscript>
+      </section>
+    </main>
+
+    <script type="module" src="index.js"></script>
+  </body>
+</html>
