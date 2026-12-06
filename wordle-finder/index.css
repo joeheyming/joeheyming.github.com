@@ -145,6 +145,17 @@ button:active {
   transform: scale(0.97);
 }
 
+/* The shared hamburger (nav.js) is a <button>, so the base reset above also
+ * reaches it: min-width 64px and min-height 44px force a 64×44 box, and in
+ * short landscape viewports (label hidden) that is wider and taller than the
+ * icon needs. Clear those minimums and the text inheritance. */
+.heyming-nav-toggle {
+  min-width: 0;
+  min-height: 0;
+  line-height: normal;
+  letter-spacing: normal;
+}
+
 .btn-txt {
   color: var(--text-1);
   background-color: transparent;
