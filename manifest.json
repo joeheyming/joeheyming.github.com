@@ -145,6 +145,12 @@
       "url": "/2048/"
     },
     {
+      "name": "Rubik's Cube",
+      "short_name": "Cube",
+      "description": "Solve a scrambled 3D Rubik's Cube",
+      "url": "/rubiks-cube/"
+    },
+    {
       "name": "Untangle",
       "short_name": "Untangle",
       "description": "Drag nodes until no lines cross",
