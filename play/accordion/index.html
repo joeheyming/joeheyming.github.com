@@ -186,6 +186,24 @@
     <script src="/proxy.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"></script>
 
+    <script>
+      // Mark the controls for the view the player last chose before first paint.
+      // The same key and view ids accordion.js reads. Without this, every control
+      // shows until accordion.js hides the ones that belong to other views, and
+      // that moves the keyboard up after the page has painted.
+      (function () {
+        var kinds = ['stradella', 'piano', 'chromatic', 'diatonic'];
+        var kind = 'stradella';
+        try {
+          var prefs = JSON.parse(localStorage.getItem('play.accordion.prefs.v1') || '{}');
+          if (prefs && typeof prefs.view === 'string') kind = prefs.view.split('-')[0];
+        } catch (_) {
+          /* no storage: keep the default view */
+        }
+        if (kinds.indexOf(kind) === -1) kind = 'stradella';
+        document.documentElement.setAttribute('data-acc-kind', kind);
+      })();
+    </script>
     <link rel="stylesheet" href="../style.css" />
     <link rel="stylesheet" href="styles/shared.css" />
     <link rel="stylesheet" href="styles/registers.css" />

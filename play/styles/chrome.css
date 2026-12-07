@@ -292,6 +292,24 @@
   opacity: 0.7;
 }
 
+/* Status hints ("loading…", "offline · synth fallback") fill in while a sound
+ * loads and clear when it is ready. In flow, each change resizes the control
+ * and re-wraps the controls row, which moves everything below it. Take them
+ * out of flow and tuck them under their control. */
+.control {
+  position: relative;
+}
+
+.control > .hint[aria-live],
+.control > .hint[role='status'] {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 2px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* Help section under the keyboard / instrument */
 .instrument-help {
   max-width: 720px;

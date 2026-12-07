@@ -844,4 +844,8 @@ window.addEventListener('pagehide', () => {
 
 // ---------- First render ----------
 
-renderAll();
+// The sections below the catalog stay invisible (space reserved) until the
+// cards exist, so the catalog filling in moves nothing the visitor can see.
+renderAll().finally(() => {
+  els.launcher.dataset.ready = '';
+});

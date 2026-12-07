@@ -14,8 +14,8 @@ const BUDGETS = {
   // Hub launch.js mounts the game finder and preloads the EmulatorJS loader.
   // The NES lander shares that file, plus the ROM cache hook in the listing scripts.
   // Isolation settles after the list is on screen, in that same file.
-  'emulator/': 266_000,
-  'emulator/nes/': 397_000,
+  'emulator/': 268_000,
+  'emulator/nes/': 398_000,
   'play/': 138_000,
   'watch/': 298_000
 };

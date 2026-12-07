@@ -136,6 +136,20 @@ code {
   margin-top: 8px;
 }
 
+/* The catalog fills in after the first paint and would push the sections
+ * below it down. Keep them invisible (space reserved) until index.js marks the
+ * launcher ready. If the script never does, show them after 3s. */
+.launcher:not([data-ready]) > details {
+  visibility: hidden;
+  animation: dos-reveal 0s 3s forwards;
+}
+
+@keyframes dos-reveal {
+  to {
+    visibility: visible;
+  }
+}
+
 /* ----- Catalog grid ----- */
 
 .catalog {
@@ -710,6 +724,12 @@ button.ghost:hover {
 
 .info li {
   margin-bottom: 6px;
+}
+
+/* The hidden attribute must win over the display rules below, or the
+ * hidden player paints at first frame and pushes the launcher down. */
+[hidden] {
+  display: none !important;
 }
 
 /* ----- Player view ----- */

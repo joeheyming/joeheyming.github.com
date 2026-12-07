@@ -79,6 +79,7 @@ function paintPopular() {
   const section = document.getElementById('sm-home-popular');
   const mount = document.getElementById('sm-home-popular-chips');
   if (!section || !mount) return;
+  section.dataset.settled = '';
   if (!popularEntries.length) {
     section.hidden = true;
     mount.replaceChildren();
@@ -116,6 +117,7 @@ function refreshPopular() {
     })
     .catch(() => {
       if (token !== popularToken) return;
+      section.dataset.settled = '';
       section.hidden = true;
     });
 }

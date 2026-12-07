@@ -646,6 +646,8 @@ const setView = (viewId) => {
   // Tag the stage so CSS can size each layout differently.
   stageEl.dataset.view = viewId;
   stageEl.dataset.kind = cfg.kind;
+  // Keeps the early CSS rule in index.html's head script in step with the view.
+  document.documentElement.setAttribute('data-acc-kind', cfg.kind);
 
   // Hide controls that aren't relevant to this view.
   document.querySelectorAll('[data-only-for]').forEach((el) => {

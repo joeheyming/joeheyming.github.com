@@ -53,6 +53,20 @@ body {
   overflow-y: auto;
 }
 
+/* Console landers: the static fallback stays invisible (space reserved) until
+ * launch.js renders the real card, so the swap moves nothing the visitor can
+ * see. If that never happens, show the fallback after 2.5s. */
+html.emu-pending #boot {
+  visibility: hidden;
+  animation: emu-boot-reveal 0s 2.5s forwards;
+}
+
+@keyframes emu-boot-reveal {
+  to {
+    visibility: visible;
+  }
+}
+
 /* Console landers: the card fills the space under the wordmark and the
  * game list scrolls inside it. Same height on every console. */
 #boot:has(.boot-card-scroll) {

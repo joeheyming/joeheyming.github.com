@@ -252,6 +252,16 @@ details.instrument-help > summary:focus-visible {
  * `safe center` falls back to flex-start if the content somehow
  * overflows (multi-row tuning at very narrow viewport), keeping the
  * left edge reachable for scroll. */
+/* Controls for other views stay out of the row from first paint. index.html's
+ * head script and setView() set data-acc-kind; accordion.js still toggles
+ * `hidden` on the same controls, so the two agree. */
+html[data-acc-kind='stradella'] .control[data-only-for]:not([data-only-for='stradella']),
+html[data-acc-kind='piano'] .control[data-only-for]:not([data-only-for='piano']),
+html[data-acc-kind='chromatic'] .control[data-only-for]:not([data-only-for='chromatic']),
+html[data-acc-kind='diatonic'] .control[data-only-for]:not([data-only-for='diatonic']) {
+  display: none;
+}
+
 .accordion-view[data-kind='diatonic'] {
   justify-content: safe center;
   overflow-x: auto;
