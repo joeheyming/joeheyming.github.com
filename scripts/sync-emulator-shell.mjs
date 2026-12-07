@@ -45,11 +45,15 @@ function escapeAttr(s) {
   return escapeHtml(s).replace(/`/g, '&#96;');
 }
 
+function consoleImageAlt(cfg) {
+  return escapeAttr(`Photo of the ${cfg.title} console`);
+}
+
 function pickerMark(cfg) {
   if (!cfg.logo) return `            <span class="picker-emoji">${cfg.emoji}</span>`;
-  return `            <img class="picker-logo" src="${escapeAttr(
-    cfg.logo
-  )}" alt="" width="320" height="180" />`;
+  return `            <img class="picker-logo" src="${escapeAttr(cfg.logo)}" alt="${consoleImageAlt(
+    cfg
+  )}" width="320" height="180" />`;
 }
 
 function pickerTilesHtml(consoles) {
@@ -263,9 +267,9 @@ function landerHtml(cfg) {
       <div class="brand" id="brand">
         ${
           cfg.logo
-            ? `<img class="brand-logo" src="${escapeAttr(
-                cfg.logo
-              )}" alt="" width="320" height="180" />`
+            ? `<img class="brand-logo" src="${escapeAttr(cfg.logo)}" alt="${consoleImageAlt(
+                cfg
+              )}" width="320" height="180" />`
             : `<span class="brand-logo">${emoji}</span>`
         }
         <h1>
