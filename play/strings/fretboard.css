@@ -104,6 +104,19 @@
   -webkit-overflow-scrolling: touch;
 }
 
+/* Until strings.js mounts the grid, the neck is empty and the chord builder
+ * sits at the top of the stage; mounting then pushes it down by the whole
+ * neck. Reserve the height of the default six-string guitar on desktop:
+ * top pad + bottom pad + six rows (see `.fretboard-string` below). Phones
+ * have their own row heights and are left alone. */
+@media (min-width: 641px) and (min-height: 541px) {
+  .fretboard:not(:has(> .fretboard-grid)) {
+    min-height: calc(
+      var(--fretboard-pad-top) + var(--fretboard-pad-bottom) + 6 * clamp(34px, 5vw, 46px)
+    );
+  }
+}
+
 /* Inner wrapper that owns the layout (and the absolute-positioning
  * containing block for the inlay overlay). Its `min-width` is what
  * makes the outer .fretboard scroll horizontally on narrow viewports;

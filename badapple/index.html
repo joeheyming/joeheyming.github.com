@@ -213,9 +213,20 @@
         align-items: center;
         justify-content: center;
         overflow: hidden;
+        container-type: size;
       }
       #frame-display > [hidden] {
         display: none !important;
+      }
+      /* The picture starts at the size fitFrame() settles on: the largest 4:3
+         rect that fits the stage. Without this the canvas paints at its
+         480x360 intrinsic size and jumps when the script resizes it. */
+      #frame-canvas,
+      #frame-html,
+      #frame-css {
+        width: min(100cqw, 133.3333cqh);
+        height: auto;
+        aspect-ratio: 4 / 3;
       }
       /* The frames are painted white-on-black. Light mode inverts that
          so the silhouette is black on white. Dark mode leaves it alone.

@@ -321,6 +321,16 @@ body {
   margin: 0;
 }
 
+/* The list arrives over the network about a second after the page paints and
+ * pushes the centred column about 60px. Hold its place (invisible) until the
+ * request settles; homeScreen.js sets data-settled, so an empty or failed
+ * list gives the space back. */
+.sm-home-popular[hidden]:not([data-settled]) {
+  display: block;
+  visibility: hidden;
+  min-height: 6.9rem;
+}
+
 .sm-home-more {
   display: flex;
   align-items: baseline;

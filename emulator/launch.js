@@ -28,6 +28,15 @@
 (function () {
   'use strict';
 
+  // A console page paints a static fallback card, and this script then swaps
+  // in the real header and game list. Keep the fallback invisible (its space
+  // stays reserved) until that swap is done, so nothing visible moves. This
+  // runs while <head> parses, before the first paint. emulator.css reveals the
+  // page after a delay if the swap never happens.
+  if (window.getEmulatorConsoleIdFromPathname?.(window.location.pathname)) {
+    document.documentElement.classList.add('emu-pending');
+  }
+
   window.heymingAnalytics?.enable('play-counts');
 
   let runtimeBlocked = false;
@@ -1630,6 +1639,16 @@
   }
 
   ready(() => {
+    // The first render into the boot card ends the pending state. The
+    // observer fires after the render task and before the next paint.
+    const pendingCard = document.getElementById('boot-card');
+    if (pendingCard && document.documentElement.classList.contains('emu-pending')) {
+      new MutationObserver((_records, observer) => {
+        observer.disconnect();
+        document.documentElement.classList.remove('emu-pending');
+      }).observe(pendingCard, { childList: true });
+    }
+
     window.addEventListener('emulator-gamepad-change', refreshGamepadBanner);
 
     // Hub + ?console=nes → /emulator/nes/ (keeps rom=/tv=/hash).
