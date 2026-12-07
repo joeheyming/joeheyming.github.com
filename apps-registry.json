@@ -2810,5 +2810,26 @@
     "shareCategory": "utility",
     "appTier": "experience",
     "geo": false
+  },
+  {
+    "id": "mc",
+    "name": "MC 🧱",
+    "shortName": "MC",
+    "description": "Eaglercraft (Minecraft 1.8) in your browser",
+    "detailedDescription": "Browser Minecraft 1.8 client (Eaglercraft WASM build). The game files load from yee.pages.dev. Not affiliated with Mojang or Microsoft.",
+    "icon": "🧱",
+    "path": "./mc/",
+    "category": "game",
+    "defaultWidth": 1024,
+    "defaultHeight": 768,
+    "gradient": "from-green-700/20 to-stone-600/20",
+    "border": "border-green-600/30 hover:border-green-500/50",
+    "taskbarGradient": "from-green-700 to-stone-600",
+    "taskbarText": "text-white",
+    "tags": ["minecraft", "game", "sandbox", "eaglercraft", "multiplayer"],
+    "related": ["doom", "emulator", "pacman"],
+    "shareCategory": "game",
+    "appTier": "experience",
+    "geo": true
   }
 ]

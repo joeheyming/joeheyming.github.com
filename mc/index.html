@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MC — Eaglercraft in Your Browser 🧱</title>
+
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧱</text></svg>"
+    />
+
+    <meta
+      name="description"
+      content="Play Eaglercraft, a browser Minecraft 1.8 client, from the MC app. The game is loaded from yee.pages.dev. Not affiliated with Mojang or Microsoft."
+    />
+    <meta name="theme-color" content="#1f2937" />
+    <meta name="author" content="Joe Heyming" />
+    <meta name="robots" content="index, follow" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Joe Heyming" />
+    <meta property="og:title" content="MC — Eaglercraft in Your Browser" />
+    <meta
+      property="og:description"
+      content="Play Eaglercraft, a browser Minecraft 1.8 client, from the MC app. The game is loaded from yee.pages.dev. Not affiliated with Mojang or Microsoft."
+    />
+    <meta property="og:url" content="https://joeheyming.github.io/mc/" />
+    <meta property="og:locale" content="en_US" />
+
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:site" content="@joeheyming" />
+    <meta name="twitter:creator" content="@joeheyming" />
+    <meta name="twitter:title" content="MC — Eaglercraft in Your Browser" />
+    <meta
+      name="twitter:description"
+      content="Play Eaglercraft, a browser Minecraft 1.8 client, from the MC app. The game is loaded from yee.pages.dev. Not affiliated with Mojang or Microsoft."
+    />
+
+    <link rel="canonical" href="https://joeheyming.github.io/mc/" />
+
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q62Q3E20Y0"></script>
+    <script src="/analytics.js"></script>
+    <script src="/site.js" data-nav-size="compact" data-share-fab="off"></script>
+
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #000;
+        color: #e5e7eb;
+        font-family: system-ui, sans-serif;
+      }
+      #game_frame {
+        width: 100%;
+        height: 100%;
+      }
+      #mc-status {
+        position: fixed;
+        inset: auto 16px 16px 16px;
+        font-size: 14px;
+        text-align: center;
+        pointer-events: none;
+      }
+      #mc-status[hidden] {
+        display: none;
+      }
+      #mc-credit {
+        position: fixed;
+        right: 12px;
+        bottom: 8px;
+        font-size: 11px;
+        opacity: 0.6;
+      }
+    </style>
+
+    <!--
+      Loads Eaglercraft 1.8 (WASM build) from yee.pages.dev, the same files that
+      yee's launcher uses. Mirrors games/1.8wasm/index.html on that host.
+    -->
+    <script>
+      window.isWASM = true;
+    </script>
+    <script src="https://yee.pages.dev/games/1.8wasm/bootstrap.js" id="gameClass"></script>
+    <script>
+      (function () {
+        var YEE = 'https://yee.pages.dev/';
+        var status = document.getElementById('mc-status');
+
+        function fail(message) {
+          if (status) {
+            status.textContent = message;
+            status.hidden = false;
+          }
+        }
+
+        window.addEventListener('load', async function () {
+          if (location.protocol === 'file:') {
+            fail('Serve this page over HTTP, not file://');
+            return;
+          }
+          try {
+            var res = await fetch(YEE + 'data/opts-18.js');
+            if (!res.ok) throw new Error('opts ' + res.status);
+            // Defines window.eaglercraftXOpts (server list, container id, etc.).
+            (0, eval)(await res.text());
+
+            var server = new URLSearchParams(location.search).get('server');
+            window.eaglercraftXOpts.assetsURI = YEE + 'games/1.8wasm/assets.epw';
+            if (server) window.eaglercraftXOpts.joinServer = server;
+
+            if (typeof window.main !== 'function') throw new Error('bootstrap did not load');
+            await window.main();
+            if (status) status.hidden = true;
+          } catch (err) {
+            fail('MC did not load. Try again. (' + (err && err.message ? err.message : err) + ')');
+          }
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="game_frame"></div>
+    <p id="mc-status">Loading MC…</p>
+    <p id="mc-credit">Eaglercraft via yee.pages.dev · not affiliated with Mojang or Microsoft</p>
+  </body>
+</html>
