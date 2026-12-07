@@ -1466,6 +1466,12 @@ const PAGES = [
     url: `${BASE_URL}/rubiks-cube/`,
     output: 'rubiks-cube/rubiks-cube-preview.png',
     title: "Rubik's Cube"
+  },
+  // --- synced from apps-registry.json ---
+  {
+    url: `${BASE_URL}/mc/`,
+    output: 'mc/mc-preview.png',
+    title: 'MC'
   }
 ];
 
