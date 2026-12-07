@@ -134,6 +134,10 @@ if (typeof window === 'undefined') {
     // break consumers (e.g. EmulatorJS fetching blob ROM URLs).
     if (requestURL.protocol === 'blob:' || requestURL.protocol === 'data:') return;
 
+    // /mc/ loads yee's game from another origin and does not need the isolation
+    // headers. Let the browser fetch it directly.
+    if (requestURL.origin === self.location.origin && requestURL.pathname.startsWith('/mc/')) return;
+
     event.respondWith(
       (async function () {
         const sameOrigin = requestURL.origin === self.location.origin;
