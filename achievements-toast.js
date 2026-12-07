@@ -28,7 +28,8 @@
         :host {
           position: fixed;
           z-index: 2147483646;
-          top: max(18px, env(safe-area-inset-top));
+          /* Pages with a top-right HUD set --achievement-toast-top to sit below it. */
+          top: max(var(--achievement-toast-top, 18px), env(safe-area-inset-top));
           right: max(18px, env(safe-area-inset-right));
           width: min(360px, calc(100vw - 36px));
           pointer-events: none;

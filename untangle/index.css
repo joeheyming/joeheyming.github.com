@@ -19,6 +19,8 @@
   --font-body: 'Source Sans 3', system-ui, sans-serif;
   --hud-pad-left: 120px;
   --node-r: 11;
+  /* Keep the achievement toast below the HUD so Scramble / Restart / Next stay visible. */
+  --achievement-toast-top: 144px;
 }
 
 *,
