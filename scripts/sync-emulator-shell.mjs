@@ -241,6 +241,8 @@ function landerHtml(cfg) {
     />
     <link rel="stylesheet" href="/brand.css" />
     <link rel="stylesheet" href="/shared/breadcrumbs.css" />
+    <link rel="stylesheet" href="/shared/about.css" />
+    <script src="/shared/about.js" defer></script>
   </head>
 
   <body>
@@ -318,6 +320,16 @@ function landerHtml(cfg) {
 
     <div class="share-overlay">
       <share-button label="📤 Share" theme="retro"></share-button>
+      <button
+        type="button"
+        class="about-btn"
+        data-about="/emulator/about.js"
+        aria-label="About this emulator"
+        aria-haspopup="dialog"
+        title="About this emulator"
+      >
+        i
+      </button>
     </div>
   </body>
 </html>

@@ -394,6 +394,7 @@
          level-end hook so the share moment has to be always-on rather than
          tied to a gameplay event. -->
     <script src="share-button.js"></script>
+    <script src="/shared/about.js" defer></script>
 
     <!-- Engine subsystems the picker watches. Deferred so they run after
          HTML parse but before DOMContentLoaded, in document order. The
@@ -406,6 +407,7 @@
          (iwadPicker, modPicker, sfPicker, launchBtn, status, canvas,
          etc.). We preserve the upstream layout exactly; site branding
          is layered ONLY in the boot overlay before launch. -->
+    <link rel="stylesheet" href="/shared/about.css" />
     <link rel="stylesheet" href="styles/base.css" />
     <link rel="stylesheet" href="styles/boot.css" />
     <link rel="stylesheet" href="styles/picker.css" />
@@ -449,6 +451,18 @@
         <button type="button" id="landscapeDismiss">Play anyway</button>
       </div>
     </div>
+
+    <!-- (i) About. Sits under the Share pill from share-button.js. -->
+    <button
+      type="button"
+      class="about-btn about-btn--float"
+      data-about="/doom/about.js"
+      aria-label="About this DOOM"
+      aria-haspopup="dialog"
+      title="About this DOOM"
+    >
+      i
+    </button>
 
     <!-- Touch overlay. Hidden until the engine is running. -->
     <div id="touch-ui" class="hidden" aria-hidden="true">
@@ -641,6 +655,9 @@
         <p class="tagline">
           <span class="what" id="heroTagline">DOOM, running in your browser.</span>
           Click Launch when ready.
+        </p>
+        <p class="mod-link" id="heroModLink" hidden>
+          <a href="#" target="_blank" rel="noopener noreferrer"></a>
         </p>
         <button id="cleanLaunchBtn" type="button" disabled>Preparing…</button>
         <p class="fineprint">

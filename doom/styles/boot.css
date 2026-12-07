@@ -376,6 +376,16 @@ body:not(.clean):not(.picker-mode) #flavorPicker {
   color: var(--doom-disabled-text, #6a6a72);
   cursor: wait;
 }
+.hero .mod-link {
+  margin: 0;
+  font-size: 12px;
+}
+.hero .mod-link[hidden] {
+  display: none;
+}
+.hero .mod-link a {
+  color: var(--accent);
+}
 .hero .fineprint {
   margin: 0;
   color: var(--dim);

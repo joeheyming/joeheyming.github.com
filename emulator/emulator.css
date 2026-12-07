@@ -899,9 +899,10 @@ img.brand-logo {
   color: #fff;
 }
 
-/* The cluster is chat + share + the related-projects button. Keys adds one more chip. */
+/* The cluster is chat + share + the (i) About button + the related-projects button.
+   Keys adds one more chip. */
 html:has(#emu-key-help) #emu-header.app-header .app-breadcrumbs {
-  padding-right: 364px;
+  padding-right: 408px;
 }
 
 .howto {
@@ -1193,7 +1194,7 @@ kbd {
 /* Leave room for the top-right chat + share + 🎯 cluster over the breadcrumb bar.
  * The current crumb stays content-sized so the trail reads as one control. */
 #emu-header.app-header .app-breadcrumbs {
-  padding-right: 280px;
+  padding-right: 324px;
 }
 
 #emu-header.app-header .app-crumb--current {
@@ -1304,7 +1305,7 @@ kbd {
   }
 
   #emu-header.app-header .app-breadcrumbs {
-    padding-right: 140px;
+    padding-right: 184px;
   }
 }
 

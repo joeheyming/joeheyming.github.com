@@ -12,6 +12,7 @@ let playReady = null;
 export const PLAY_CHUNKS = [
   [
     'videoLoadLogging.js',
+    'ensureProxy.js',
     'componentProxy.js',
     'videoContextCopy.js',
     'jszipLoader.js',
@@ -41,7 +42,7 @@ export const PLAY_CHUNKS = [
   ['gameState.js', 'timing.js'],
   ['loadError.js', 'songLoader.js', 'songManager.js'],
   ['videoManager.js', 'game-over-modal.js'],
-  ['canvasManager.js', 'Actor.js', 'judgment.js'],
+  ['stageRail.js', 'canvasManager.js', 'Actor.js', 'judgment.js'],
   ['noteRenderer.js', 'inputManager.js', 'fullscreen.js'],
   ['settings-sheet.js', 'gamepad.js'],
   ['loading-overlay.js', 'zeniusEntry.js'],

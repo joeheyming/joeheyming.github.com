@@ -12,7 +12,7 @@
 
     <meta
       name="description"
-      content="Play Eaglercraft, a browser Minecraft 1.8 client, from the MC app. The game is loaded from yee.pages.dev. Not affiliated with Mojang or Microsoft."
+      content="Play Eaglercraft, a browser Minecraft 1.8 client, from the MC app. The game is loaded from yee.pages.dev, with no install needed. Not affiliated with Mojang or Microsoft."
     />
     <meta name="theme-color" content="#1f2937" />
     <meta name="author" content="Joe Heyming" />
@@ -23,7 +23,7 @@
     <meta property="og:title" content="MC — Eaglercraft in Your Browser" />
     <meta
       property="og:description"
-      content="Play Eaglercraft, a browser Minecraft 1.8 client, from the MC app. The game is loaded from yee.pages.dev. Not affiliated with Mojang or Microsoft."
+      content="Play Eaglercraft, a browser Minecraft 1.8 client, from the MC app. The game is loaded from yee.pages.dev, with no install needed. Not affiliated with Mojang or Microsoft."
     />
     <meta property="og:url" content="https://joeheyming.github.io/mc/" />
     <meta property="og:locale" content="en_US" />
@@ -34,7 +34,7 @@
     <meta name="twitter:title" content="MC — Eaglercraft in Your Browser" />
     <meta
       name="twitter:description"
-      content="Play Eaglercraft, a browser Minecraft 1.8 client, from the MC app. The game is loaded from yee.pages.dev. Not affiliated with Mojang or Microsoft."
+      content="Play Eaglercraft, a browser Minecraft 1.8 client, from the MC app. The game is loaded from yee.pages.dev, with no install needed. Not affiliated with Mojang or Microsoft."
     />
 
     <link rel="canonical" href="https://joeheyming.github.io/mc/" />
@@ -73,6 +73,16 @@
         bottom: 8px;
         font-size: 11px;
         opacity: 0.6;
+      }
+      #mc-title {
+        position: fixed;
+        left: 12px;
+        bottom: 8px;
+        margin: 0;
+        font-size: 11px;
+        font-weight: 600;
+        opacity: 0.6;
+        pointer-events: none;
       }
     </style>
 
@@ -122,6 +132,7 @@
     </script>
   </head>
   <body>
+    <h1 id="mc-title">MC — Eaglercraft in Your Browser</h1>
     <div id="game_frame"></div>
     <p id="mc-status">Loading MC…</p>
     <p id="mc-credit">Eaglercraft via yee.pages.dev · not affiliated with Mojang or Microsoft</p>
