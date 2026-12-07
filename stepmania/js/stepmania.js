@@ -476,7 +476,7 @@ function changeScrollSpeed(direction) {
   if (gameState.getScrollMode() === 'cmod') {
     gameState.setScrollBPM(gameState.getScrollBPM() + direction * 25);
   } else {
-    const newSpeed = Math.max(0.5, Math.min(8, gameState.getScrollSpeed() + direction * 0.25));
+    const newSpeed = Math.max(0.5, gameState.getScrollSpeed() + direction * 0.25);
     gameState.setScrollSpeed(newSpeed);
   }
   showSpeedOverlay();
