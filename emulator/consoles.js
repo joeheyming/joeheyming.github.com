@@ -957,6 +957,55 @@
       ]
     },
 
+    turbografx16: {
+      id: 'turbografx16',
+      title: 'TurboGrafx-16',
+      subtitle: 'PC Engine, NEC 16-bit',
+      emoji: '🎴',
+      logo: commonsPhoto('NEC-TurboGrafx-16-Console-FL.jpg'),
+      // EmulatorJS core: mednafen_pce (PC Engine / TurboGrafx-16 HuCards).
+      ejsCore: 'pce',
+      fileAccept: '.pce,.zip,.7z',
+      fileExtsLabel: '.pce / .7z',
+      seoDescription:
+        'Browser TurboGrafx-16 emulator. Browse the No-Intro PC Engine and TurboGrafx-16 collection on Internet Archive or load your own .pce ROM; save states and gamepads stay on this device. Powered by EmulatorJS and Mednafen.',
+      // Lime, clear of Game Gear teal, Saturn emerald and Neo Geo Pocket orange.
+      accentHex: '#65a30d',
+      accentGoldHex: '#3f6212',
+      // Flat per-game .7z set from No-Intro (NEC - PC Engine - TurboGrafx 16), HuCards only.
+      iaBaseUrl: 'https://archive.org/download/nointro.tg-16',
+      iaThumbnailSystems: ['NEC - PC Engine - TurboGrafx 16'],
+      iaDescriptionPrefix: 'TurboGrafx-16 game',
+      iaFileExtensions: ['.7z'],
+      iaPreferMetadata: true,
+      // CD System Cards and the Games Express card are BIOS, not playable titles.
+      iaExcludeNames: [
+        '[BIOS] CD-ROM System (Japan) (En) (v1.0)',
+        '[BIOS] CD-ROM System (Japan) (En) (v2.0)',
+        '[BIOS] CD-ROM System (Japan) (En) (v2.1)',
+        '[BIOS] Games Express CD Card (Japan) (En) (Blue Version) (Unl)',
+        '[BIOS] Games Express CD Card (Japan) (En) (Green Version) (Unl)',
+        '[BIOS] Super CD-ROM System (Japan) (En) (v3.0)',
+        '[BIOS] TurboGrafx CD Super System Card (USA) (v3.0)',
+        '[BIOS] TurboGrafx CD System Card (USA) (v2.0)'
+      ],
+      howto: [
+        'Tap a game, then Play in browser, or load your own .pce file.',
+        'PC Engine CD and Super CD-ROM² discs are not in this collection yet.'
+      ],
+      romHelp:
+        'Bring your own .pce dump, or browse the collection and choose Play in browser. If that is slow, use Download instead and load the saved file here.',
+      controls: [
+        { label: 'D-Pad', key: 'Arrow keys' },
+        { label: 'I button', key: 'Z' },
+        { label: 'II button', key: 'X' },
+        { label: 'Select', key: 'V' },
+        { label: 'Run', key: 'Enter' },
+        { label: 'Save state', key: 'F5' },
+        { label: 'Load state', key: 'F9' }
+      ]
+    },
+
     flash: {
       id: 'flash',
       title: 'Flash',

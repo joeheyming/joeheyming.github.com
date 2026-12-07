@@ -26,7 +26,8 @@ export const CORE_NAMES = {
   atari2600: 'Stella',
   lynx: 'Handy',
   jaguar: 'Virtual Jaguar',
-  vb: 'Beetle VB'
+  vb: 'Beetle VB',
+  pce: 'Mednafen PCE'
 };
 
 const EMULATORJS = { label: 'EmulatorJS', href: 'https://emulatorjs.org/' };

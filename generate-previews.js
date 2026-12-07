@@ -1472,6 +1472,12 @@ const PAGES = [
     url: `${BASE_URL}/mc/`,
     output: 'mc/mc-preview.png',
     title: 'MC'
+  },
+  // --- synced from apps-registry.json ---
+  {
+    url: `${BASE_URL}/emulator/turbografx16/`,
+    output: 'emulator/turbografx16/turbografx16-preview.png',
+    title: 'TurboGrafx-16'
   }
 ];
 

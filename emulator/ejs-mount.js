@@ -219,6 +219,8 @@
       window.EJS_VirtualGamepadSettings = dreamcastTouchControls();
     } else if (cfg.ejsCore === 'arcade') {
       window.EJS_VirtualGamepadSettings = neogeoTouchControls();
+    } else if (cfg.ejsCore === 'pce') {
+      window.EJS_VirtualGamepadSettings = pceTouchControls();
     } else if (isSixButtonSega(cfg)) {
       window.EJS_VirtualGamepadSettings = segaTouchControls(cfg.ejsCore);
     } else {
@@ -1487,6 +1489,49 @@
         input_value: 3
       }
     ];
+  }
+
+  /**
+   * TurboGrafx-16 pad for Mednafen PCE: I and II are RetroPad B and A,
+   * Select and Run are Select and Start. There is no shoulder or stick.
+   * @returns {object[]}
+   */
+  function pceTouchControls() {
+    const buttons = [
+      { text: 'II', id: 'ii', left: 81, top: 60, input_value: 8 },
+      { text: 'I', id: 'i', left: 40, top: 20, input_value: 0 }
+    ].map((button) => Object.assign({ type: 'button', location: 'right', bold: true }, button));
+    return buttons.concat([
+      {
+        type: 'dpad',
+        id: 'dpad',
+        location: 'left',
+        left: '50%',
+        top: '50%',
+        joystickInput: false,
+        inputValues: [4, 5, 6, 7]
+      },
+      {
+        type: 'button',
+        text: 'Select',
+        id: 'select',
+        location: 'center',
+        left: -30,
+        fontSize: 15,
+        block: true,
+        input_value: 2
+      },
+      {
+        type: 'button',
+        text: 'Run',
+        id: 'run',
+        location: 'center',
+        left: 30,
+        fontSize: 15,
+        block: true,
+        input_value: 3
+      }
+    ]);
   }
 
   /**
