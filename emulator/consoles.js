@@ -518,7 +518,7 @@
       desktopName: 'Azahar',
       desktopUrl: 'https://azahar-emu.org/pages/download/',
       seoDescription:
-        'Nintendo 3DS games do not run in this browser. Download Azahar, a free emulator for Windows, macOS, Linux, and Android, and play on your computer.',
+        'Nintendo 3DS games do not run in a web browser. Download Azahar, a free Nintendo 3DS emulator for Windows, macOS, Linux, and Android, and play on your own computer.',
       // Aqua, the open 3DS in the photo. Clear of Game Gear teal.
       accentHex: '#0284c7',
       accentGoldHex: '#075985'

@@ -6,7 +6,7 @@
  * fallback chain, same per-tone behavior.
  *
  *   1. **Multi-sampler** (`grand_piano_samples`): real piano samples from
- *      the public-domain `nbrosowsky/tonejs-instruments` catalog (CC-BY 3.0),
+ *      the `nbrosowsky/tonejs-instruments` catalog (CC BY 3.0),
  *      streamed through proxy.js, decoded once, and detuned via
  *      `playbackRate` to fill the gaps between anchor notes. Highest
  *      realism and the page-level default.

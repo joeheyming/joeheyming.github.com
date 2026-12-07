@@ -256,6 +256,8 @@
       href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&family=JetBrains+Mono:wght@400;500;600&display=optional"
     />
     <link rel="stylesheet" href="/brand.css" />
+    <link rel="stylesheet" href="/shared/about.css" />
+    <script src="/shared/about.js" defer></script>
     <!-- The Play CDN's compiler was a multi-second main-thread task on
          this page, which is the phone INP. stepmania-utilities.css is
          that compile (Tailwind 3.4.16, brand colors, arrow tints). It
@@ -335,6 +337,18 @@
 
         <!-- Feedback Button -->
         <feedback-button label="💬 Feedback" theme="gradient"></feedback-button>
+
+        <!-- About this game -->
+        <button
+          type="button"
+          class="about-btn"
+          data-about="/stepmania/about.js"
+          aria-label="About this game"
+          aria-haspopup="dialog"
+          title="About this game"
+        >
+          i
+        </button>
 
         <!-- Play controls. They live in this row until the stage has a
              gutter beside the lanes, then stageRail.js moves the group there. -->

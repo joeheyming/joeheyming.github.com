@@ -64,7 +64,20 @@ test('sitemap pages do not use MetaRefresh', () => {
   assert.deepEqual(offenders, [], `MetaRefresh tags:\n${offenders.join('\n')}`);
 });
 
+/** Landers for consoles that only link to a desktop emulator (no player here). */
+function desktopOnlyLanders() {
+  // consoles.js is a classic IIFE that hangs its exports off `window`.
+  const stubWindow = { location: { pathname: '/emulator/', search: '', hash: '' } };
+  new Function('window', readFileSync(path.join(ROOT, 'emulator/consoles.js'), 'utf8'))(stubWindow);
+  return new Set(
+    Object.values(stubWindow.EMULATOR_CONSOLES)
+      .filter((cfg) => cfg.desktopOnly === true)
+      .map((cfg) => path.join('emulator', cfg.id, 'index.html'))
+  );
+}
+
 test('emulator pages are not hidden-text / VideoGame spam', () => {
+  const desktopOnly = desktopOnlyLanders();
   const pages = ['emulator/index.html'];
   for (const name of readdirSync(path.join(ROOT, 'emulator'))) {
     const lander = path.join('emulator', name, 'index.html');
@@ -84,7 +97,8 @@ test('emulator pages are not hidden-text / VideoGame spam', () => {
       return Array.isArray(t) ? t : t ? [t] : [];
     });
     assert.equal(types.includes('VideoGame'), false, page);
-    assert.equal(types.includes('SoftwareApplication'), true, page);
+    // A desktop-only page offers no app of its own; it links to someone else's.
+    assert.equal(types.includes('SoftwareApplication'), !desktopOnly.has(page), page);
   }
 });
 

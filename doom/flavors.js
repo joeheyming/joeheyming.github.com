@@ -48,7 +48,8 @@
       emoji: '👹',
       inkLight: '#9a3412',
       inkDark: '#d9883a',
-      accentDim: '#6e421a'
+      accentDim: '#6e421a',
+      page: { label: 'Freedoom project', href: 'https://freedoom.github.io/' }
     },
     {
       id: 'legend',
@@ -385,6 +386,10 @@
       inkDark: '#facc15',
       accentDim: '#422006',
       bundledIwad: 'freedoom2.wad',
+      page: {
+        label: 'Internet Archive page',
+        href: 'https://archive.org/details/pokemon-doom-wad'
+      },
       zips: [
         {
           url: 'https://archive.org/download/pokemon-doom-wad/pokemon-doom-wad.zip/pokemon-doom-wad.zip',
@@ -584,8 +589,18 @@
     }
   }
 
+  // A link to read about a flavor's mod or get it, when we know one: an
+  // explicit `page`, else the first idgames zip. Mods that ship from this
+  // repo have no outside page, so they get none.
+  function modLink(flavor) {
+    if (flavor.page) return flavor.page;
+    var zip = flavor.zips && flavor.zips[0];
+    if (zip && /^https:\/\//.test(zip.url)) return { label: 'Download the mod', href: zip.url };
+    return null;
+  }
+
   root.DOOM_FLAVORS = FLAVORS;
   root.DOOM_FLAVOR_CSS = cssText;
-  root.DoomFlavors = { mount: mount, cssText: cssText };
+  root.DoomFlavors = { mount: mount, cssText: cssText, modLink: modLink };
   if (root.document) install(root.document);
 })(typeof window !== 'undefined' ? window : globalThis);

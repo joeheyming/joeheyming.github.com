@@ -13,12 +13,12 @@
     <meta name="author" content="Joe Heyming" />
     <meta name="robots" content="index, follow" />
     <meta name="language" content="English" />
-    <meta name="description" content="Nintendo 3DS games do not run in this browser. Download Azahar, a free emulator for Windows, macOS, Linux, and Android, and play on your computer." />
+    <meta name="description" content="Nintendo 3DS games do not run in a web browser. Download Azahar, a free Nintendo 3DS emulator for Windows, macOS, Linux, and Android, and play on your own computer." />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Joe Heyming - Retro Emulator" />
     <meta property="og:title" content="Nintendo 3DS — Not in the Browser 🎮" />
-    <meta property="og:description" content="Nintendo 3DS games do not run in this browser. Download Azahar, a free emulator for Windows, macOS, Linux, and Android, and play on your computer." />
+    <meta property="og:description" content="Nintendo 3DS games do not run in a web browser. Download Azahar, a free Nintendo 3DS emulator for Windows, macOS, Linux, and Android, and play on your own computer." />
     <meta property="og:url" content="https://joeheyming.github.io/emulator/3ds/" />
     <meta property="og:image" content="https://joeheyming.github.io/emulator/3ds/3ds-preview.png" />
     <meta property="og:image:width" content="1200" />
@@ -33,7 +33,7 @@
     <meta name="twitter:site" content="@joeheyming" />
     <meta name="twitter:creator" content="@joeheyming" />
     <meta name="twitter:title" content="Nintendo 3DS — Not in the Browser 🎮" />
-    <meta name="twitter:description" content="Nintendo 3DS games do not run in this browser. Download Azahar, a free emulator for Windows, macOS, Linux, and Android, and play on your computer." />
+    <meta name="twitter:description" content="Nintendo 3DS games do not run in a web browser. Download Azahar, a free Nintendo 3DS emulator for Windows, macOS, Linux, and Android, and play on your own computer." />
     <meta name="twitter:image" content="https://joeheyming.github.io/emulator/3ds/3ds-preview.png" />
 
     <link rel="canonical" href="https://joeheyming.github.io/emulator/3ds/" />
@@ -53,7 +53,7 @@
           {
             "@type": "WebPage",
             "name": "Nintendo 3DS",
-            "description": "Nintendo 3DS games do not run in this browser. Download Azahar, a free emulator for Windows, macOS, Linux, and Android, and play on your computer.",
+            "description": "Nintendo 3DS games do not run in a web browser. Download Azahar, a free Nintendo 3DS emulator for Windows, macOS, Linux, and Android, and play on your own computer.",
             "url": "https://joeheyming.github.io/emulator/3ds/"
           },
           {
@@ -108,6 +108,8 @@
     />
     <link rel="stylesheet" href="/brand.css" />
     <link rel="stylesheet" href="/shared/breadcrumbs.css" />
+    <link rel="stylesheet" href="/shared/about.css" />
+    <script src="/shared/about.js" defer></script>
   </head>
 
   <body>
@@ -154,6 +156,16 @@
 
     <div class="share-overlay">
       <share-button label="📤 Share" theme="retro"></share-button>
+      <button
+        type="button"
+        class="about-btn"
+        data-about="/emulator/about.js"
+        aria-label="About this emulator"
+        aria-haspopup="dialog"
+        title="About this emulator"
+      >
+        i
+      </button>
     </div>
   </body>
 </html>

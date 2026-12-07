@@ -572,6 +572,17 @@
     if (emoji) emoji.textContent = cfg.emoji || '';
     if (title && title.firstChild) title.firstChild.textContent = cfg.brand || cfg.title;
     if (tagline) tagline.textContent = cfg.tagline;
+    var modLinkEl = document.getElementById('heroModLink');
+    if (modLinkEl) {
+      var link =
+        window.DoomFlavors && window.DoomFlavors.modLink ? window.DoomFlavors.modLink(cfg) : null;
+      var anchor = modLinkEl.querySelector('a');
+      modLinkEl.hidden = !link || !anchor;
+      if (link && anchor) {
+        anchor.textContent = link.label;
+        anchor.setAttribute('href', link.href);
+      }
+    }
   }
 
   // Hero button (clean / ?flavor=... mode): subscribe to lifecycle,
