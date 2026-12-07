@@ -1845,6 +1845,28 @@
     "geo": false
   },
   {
+    "id": "turbografx16",
+    "name": "TurboGrafx-16 🎴",
+    "shortName": "TurboGrafx-16",
+    "description": "TurboGrafx-16 emulator",
+    "detailedDescription": "Play TurboGrafx-16 and PC Engine games in your browser. Save states, ROM browser, gamepad support — bring your own .pce ROM, or pick from the Internet Archive No-Intro collection. Part of the unified emulator shell (EmulatorJS / Mednafen).",
+    "icon": "🎴",
+    "path": "./emulator/turbografx16/",
+    "category": "game",
+    "subCategory": "console",
+    "defaultWidth": 1024,
+    "defaultHeight": 768,
+    "gradient": "from-lime-800/20 to-stone-900/20",
+    "border": "border-lime-700/30 hover:border-lime-600/50",
+    "taskbarGradient": "from-lime-800 to-stone-900",
+    "taskbarText": "text-white",
+    "tags": ["retro", "emulator", "nec", "turbografx", "turbografx-16", "pc engine", "hucard"],
+    "related": ["segacd", "sega", "snes", "neogeo", "nes"],
+    "shareCategory": "game",
+    "appTier": "experience",
+    "geo": false
+  },
+  {
     "id": "flash",
     "name": "Flash Player ⚡",
     "shortName": "Flash",
