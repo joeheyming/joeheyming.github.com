@@ -15,6 +15,7 @@
 
 import { createOSEmbed } from '/os-embed.js';
 import { createNotifier } from '/notifications.js';
+import { hordeKeyKind, promptHordeApiKey } from '/shared/horde-key.js';
 import {
   isWebGpuSupported,
   isWebLlmReady,
@@ -32,30 +33,57 @@ import { loadDocument, formatAttachmentForModel, formatBytes } from './document-
 // imported — the engine is a module-scope singleton and dropping it
 // would force a multi-second re-init from OPFS.
 
-/** @type {() => Array<object>} */
-let loadHistory;
-/** @type {(messages: Array<object>) => void} */
-let saveHistory;
-/** @type {() => void} */
-let clearHistory;
 /** @type {(modelId?: string) => boolean} */
 let hasInstalledModel;
 /** @type {(modelId?: string) => void} */
 let markModelInstalled;
 /** @type {(modelId?: string) => void} */
 let clearModelInstalledFlag;
+/** @type {() => 'local' | 'horde'} */
+let loadProvider;
+/** @type {(provider: 'local' | 'horde') => void} */
+let saveProvider;
+/** @type {() => Array<{ id: string, title: string, updatedAt: number, messages: Array<object> }>} */
+let loadSessions;
+/** @type {() => string} */
+let loadActiveSessionId;
+/** @type {(id: string) => void} */
+let saveActiveSessionId;
+/** @type {(title?: string) => { id: string, title: string, updatedAt: number, messages: Array<object> }} */
+let createSession;
+/** @type {(id: string, title: string) => Array<object>} */
+let renameSession;
+/** @type {(id: string) => Array<object>} */
+let deleteSession;
+/** @type {(id: string, messages: Array<object>) => Array<object>} */
+let saveSessionMessages;
+/** @type {() => { sessionId: string, jobId: string, startedAt: number } | null} */
+let loadPendingHordeJob;
+/** @type {(job: { sessionId: string, jobId: string, startedAt: number }) => void} */
+let savePendingHordeJob;
+/** @type {() => void} */
+let clearPendingHordeJob;
 
 let scriptsCacheBust = '';
 
 async function loadDynamicModules() {
   const t = scriptsCacheBust;
   const storage = await import(`./storage.js${t}`);
-  loadHistory = storage.loadHistory;
-  saveHistory = storage.saveHistory;
-  clearHistory = storage.clearHistory;
   hasInstalledModel = storage.hasInstalledModel;
   markModelInstalled = storage.markModelInstalled;
   clearModelInstalledFlag = storage.clearModelInstalledFlag;
+  loadProvider = storage.loadProvider;
+  saveProvider = storage.saveProvider;
+  loadSessions = storage.loadSessions;
+  loadActiveSessionId = storage.loadActiveSessionId;
+  saveActiveSessionId = storage.saveActiveSessionId;
+  createSession = storage.createSession;
+  renameSession = storage.renameSession;
+  deleteSession = storage.deleteSession;
+  saveSessionMessages = storage.saveSessionMessages;
+  loadPendingHordeJob = storage.loadPendingHordeJob;
+  savePendingHordeJob = storage.savePendingHordeJob;
+  clearPendingHordeJob = storage.clearPendingHordeJob;
 }
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -65,6 +93,7 @@ const els = {
   scroll: $('chat-scroll'),
   empty: $('chat-empty'),
   emptyDefault: $('chat-empty-default'),
+  emptySub: document.getElementById('chat-empty-sub'),
   install: $('chat-install'),
   installBtn: /** @type {HTMLButtonElement} */ ($('chat-install-btn')),
   installTitle: $('chat-install-title'),
@@ -76,6 +105,19 @@ const els = {
   stop: /** @type {HTMLButtonElement} */ ($('chat-stop')),
   newBtn: /** @type {HTMLButtonElement} */ ($('chat-new-btn')),
   reloadBtn: /** @type {HTMLButtonElement | null} */ (document.getElementById('chat-reload-btn')),
+  providerSelect: /** @type {HTMLSelectElement | null} */ (
+    document.getElementById('chat-provider')
+  ),
+  sessionSelect: /** @type {HTMLSelectElement | null} */ (
+    document.getElementById('chat-session-select')
+  ),
+  sessionRenameBtn: /** @type {HTMLButtonElement | null} */ (
+    document.getElementById('chat-session-rename')
+  ),
+  sessionDeleteBtn: /** @type {HTMLButtonElement | null} */ (
+    document.getElementById('chat-session-delete')
+  ),
+  hordeKeyBtn: /** @type {HTMLButtonElement | null} */ (document.getElementById('chat-horde-key')),
   modeLine: $('chat-mode-line'),
   toasts: $('chat-toasts'),
   unsupported: $('chat-unsupported'),
@@ -105,6 +147,9 @@ const notify = (message, kind = 'info') => embed.notify(message, { kind });
 /** @type {Array<object>} */
 let history = [];
 
+/** @type {string} */
+let activeSessionId = '';
+
 /** @type {AbortController | null} */
 let currentTurn = null;
 
@@ -116,6 +161,30 @@ let currentTurn = null;
  * @type {Array<import('./document-loader.js').Attachment>}
  */
 let pendingAttachments = [];
+
+/** @type {'local' | 'horde'} */
+let activeProvider = 'horde';
+
+/** @type {Awaited<ReturnType<typeof probeWebGpu>> | null} */
+let webGpuProbe = null;
+
+/** @type {string} */
+let lastHordeModel = '';
+
+/** @type {Promise<typeof import('./horde-adapter.js')> | null} */
+let hordeModulePromise = null;
+
+function loadHordeAdapter() {
+  if (!hordeModulePromise) {
+    hordeModulePromise = import(`./horde-adapter.js${scriptsCacheBust}`).catch((err) => {
+      hordeModulePromise = null;
+      throw err;
+    });
+  }
+  return hordeModulePromise;
+}
+
+const DEFAULT_INPUT_PLACEHOLDER = 'Ask anything… (Enter to send, Shift+Enter for newline)';
 
 /**
  * In-flight model-ready promise. Concurrent callers share it instead
@@ -411,8 +480,19 @@ function scrollToBottom() {
  */
 let gpuLabel = '';
 
-/** @param {'unsupported'|'loading'|null} [state] @param {string} [detail] */
+/** @param {'unsupported'|'loading'|'horde-wait'|null} [state] @param {string} [detail] */
 function refreshModeLine(state, detail) {
+  if (activeProvider === 'horde') {
+    if (state === 'horde-wait') {
+      els.modeLine.textContent = detail || 'AI Horde · Waiting for a volunteer GPU…';
+      return;
+    }
+    const modelSuffix = lastHordeModel ? ` · ${lastHordeModel}` : '';
+    const queueSuffix =
+      hordeKeyKind() === 'registered' ? ' · your AI Horde key' : ' · anonymous queue';
+    els.modeLine.textContent = `AI Horde · Community GPUs (prompts leave device)${queueSuffix}${modelSuffix}`;
+    return;
+  }
   if (state === 'unsupported') {
     els.modeLine.textContent = 'WebGPU not available';
     return;
@@ -428,6 +508,45 @@ function refreshModeLine(state, detail) {
     return;
   }
   els.modeLine.textContent = `Local · ${info.label} (${info.sizeLabel}) — install required`;
+}
+
+function setComposerEnabled(enabled, placeholder = DEFAULT_INPUT_PLACEHOLDER) {
+  els.input.disabled = !enabled;
+  els.input.placeholder = placeholder;
+  els.send.disabled = !enabled;
+  if (els.attachBtn) els.attachBtn.disabled = !enabled;
+}
+
+function applyProvider() {
+  if (els.providerSelect) {
+    els.providerSelect.value = activeProvider;
+  }
+  if (els.hordeKeyBtn) els.hordeKeyBtn.hidden = activeProvider !== 'horde';
+
+  if (activeProvider === 'horde') {
+    els.unsupported.hidden = true;
+    setInstallCardVisible(false);
+    if (els.emptySub) {
+      els.emptySub.textContent =
+        'Powered by AI Horde community GPUs — no sign-up, no download. Prompts leave your device.';
+    }
+    setComposerEnabled(true);
+    refreshModeLine();
+    return;
+  }
+
+  if (els.emptySub) {
+    els.emptySub.textContent = 'The model runs locally in your browser — no backend, no API key.';
+  }
+
+  if (webGpuProbe && !webGpuProbe.ok) {
+    showWebGpuGate(webGpuProbe);
+    return;
+  }
+
+  els.unsupported.hidden = true;
+  setComposerEnabled(true);
+  applySelectedModel();
 }
 
 function setInstallCardVisible(visible) {
@@ -619,13 +738,19 @@ async function send(text) {
   if (!trimmed && readyAttachments.length === 0) return;
   if (currentTurn) return;
 
-  if (!isWebGpuSupported()) {
-    notify('WebGPU is required to chat. See the banner above for browser options.', 'error');
-    return;
-  }
+  const provider = activeProvider;
+  if (provider === 'local') {
+    if (!isWebGpuSupported()) {
+      notify(
+        'WebGPU is required for local chat. Switch to AI Horde in the dropdown or see the banner above.',
+        'error'
+      );
+      return;
+    }
 
-  const ready = await ensureModelReady();
-  if (!ready) return;
+    const ready = await ensureModelReady();
+    if (!ready) return;
+  }
 
   const finalText = trimmed || (readyAttachments.length ? 'Analyze this document.' : '');
 
@@ -654,6 +779,7 @@ async function send(text) {
     content: finalText,
     ...(sendAttachments.length ? { attachments: sendAttachments } : {})
   });
+  persistActiveSession();
 
   const streamingBubble = appendBubble('asst', '');
   const cursor = document.createElement('span');
@@ -663,26 +789,55 @@ async function send(text) {
   let assistantBuffer = '';
 
   try {
-    const result = await webllmChat({
-      messages: wireMessages,
-      signal: currentTurn.signal,
-      onDelta: ({ content }) => {
-        if (!content) return;
-        assistantBuffer += content;
-        streamingBubble.innerHTML = renderMarkdown(assistantBuffer);
-        const c = document.createElement('span');
-        c.className = 'chat-cursor';
-        streamingBubble.appendChild(c);
-        scrollToBottom();
-      }
-    });
+    let finalContent = '';
 
-    const finalContent = assistantBuffer || result.content || '';
+    if (provider === 'horde') {
+      streamingBubble.innerHTML = renderMarkdown('_Queued on AI Horde…_');
+      refreshModeLine('horde-wait', 'AI Horde · Submitting request…');
+      const { hordeChat } = await loadHordeAdapter();
+      const result = await hordeChat({
+        messages: wireMessages,
+        signal: currentTurn.signal,
+        onJobId: (jobId) => {
+          savePendingHordeJob({ sessionId: activeSessionId, jobId, startedAt: Date.now() });
+        },
+        onStatus: ({ queuePosition, waitTime, processing }) => {
+          const msg = processing
+            ? 'Generating on a volunteer GPU…'
+            : queuePosition > 0
+            ? `Queued on AI Horde (#${queuePosition}${waitTime > 0 ? `, ~${waitTime}s` : ''})…`
+            : `Waiting for an AI Horde worker${waitTime > 0 ? ` (~${waitTime}s)` : ''}…`;
+          streamingBubble.innerHTML = renderMarkdown(`_${msg}_`);
+          refreshModeLine('horde-wait', `AI Horde · ${msg}`);
+        }
+      });
+      clearPendingHordeJob();
+      finalContent = result.content || '';
+      if (result.model) lastHordeModel = result.model;
+      refreshModeLine();
+    } else {
+      const result = await webllmChat({
+        messages: wireMessages,
+        signal: currentTurn.signal,
+        onDelta: ({ content }) => {
+          if (!content) return;
+          assistantBuffer += content;
+          streamingBubble.innerHTML = renderMarkdown(assistantBuffer);
+          const c = document.createElement('span');
+          c.className = 'chat-cursor';
+          streamingBubble.appendChild(c);
+          scrollToBottom();
+        }
+      });
+      finalContent = assistantBuffer || result.content || '';
+    }
+
     streamingBubble.innerHTML = renderMarkdown(finalContent);
 
     history.push({ role: 'assistant', content: finalContent });
-    saveHistory(history);
+    persistActiveSession();
   } catch (err) {
+    clearPendingHordeJob();
     if (streamingBubble.parentElement && !assistantBuffer) {
       streamingBubble.parentElement.remove();
     }
@@ -693,6 +848,7 @@ async function send(text) {
       notify(`Chat failed: ${message}`, 'error');
       appendBubble('asst', `_Error: ${message}_`);
     }
+    refreshModeLine();
   } finally {
     currentTurn = null;
     els.send.hidden = false;
@@ -761,7 +917,9 @@ function openDownloadDialog() {
 
 function autoResize() {
   els.input.style.height = 'auto';
-  els.input.style.height = `${Math.min(els.input.scrollHeight, 200)}px`;
+  const next = Math.min(els.input.scrollHeight, 200);
+  els.input.style.height = `${next}px`;
+  els.input.style.overflowY = els.input.scrollHeight > 200 ? 'auto' : 'hidden';
 }
 
 function wireEvents() {
@@ -788,11 +946,52 @@ function wireEvents() {
 
   els.newBtn.addEventListener('click', () => {
     if (currentTurn) currentTurn.abort();
+    const created = createSession();
+    activeSessionId = created.id;
     history = [];
-    clearHistory();
+    renderSessionSelect();
     renderInitialHistory();
-    notify('Started a new conversation.', 'info');
+    notify('Started a new chat session.', 'info');
     els.input.focus();
+  });
+
+  els.sessionSelect?.addEventListener('change', () => {
+    const nextId = els.sessionSelect?.value || '';
+    if (!nextId || nextId === activeSessionId) return;
+    if (currentTurn) currentTurn.abort();
+    switchSession(nextId);
+  });
+
+  els.sessionRenameBtn?.addEventListener('click', () => {
+    const sessions = loadSessions();
+    const current = sessions.find((s) => s.id === activeSessionId);
+    const nextTitle = window.prompt('Rename chat session:', current?.title || 'New chat');
+    if (nextTitle === null) return;
+    const trimmed = nextTitle.trim();
+    if (!trimmed) return;
+    renameSession(activeSessionId, trimmed);
+    renderSessionSelect();
+    notify('Session renamed.', 'success');
+  });
+
+  els.sessionDeleteBtn?.addEventListener('click', () => {
+    const sessions = loadSessions();
+    const current = sessions.find((s) => s.id === activeSessionId);
+    if (!window.confirm(`Delete session "${current?.title || 'New chat'}"?`)) return;
+    if (currentTurn) currentTurn.abort();
+    const remaining = deleteSession(activeSessionId);
+    if (remaining.length === 0) {
+      const fresh = createSession();
+      activeSessionId = fresh.id;
+      history = [];
+    } else {
+      activeSessionId = remaining[0].id;
+      saveActiveSessionId(activeSessionId);
+      history = [...remaining[0].messages];
+    }
+    renderSessionSelect();
+    renderInitialHistory();
+    notify('Session deleted.', 'info');
   });
 
   // Suggestion buttons in the empty state.
@@ -811,6 +1010,31 @@ function wireEvents() {
 
   els.reloadBtn?.addEventListener('click', () => {
     void refreshScripts();
+  });
+
+  els.hordeKeyBtn?.addEventListener('click', () => {
+    const result = promptHordeApiKey();
+    if (result === 'set') {
+      notify('AI Horde key saved. Requests now use your key for queue priority.', 'info');
+    } else if (result === 'cleared') {
+      notify('AI Horde key removed. Using the anonymous queue.', 'info');
+    }
+    // Don't overwrite a live "waiting for a GPU" line mid-turn.
+    if (activeProvider === 'horde' && !currentTurn && result !== 'cancelled') refreshModeLine();
+  });
+
+  els.providerSelect?.addEventListener('change', () => {
+    const next = els.providerSelect?.value === 'horde' ? 'horde' : 'local';
+    if (next === activeProvider) return;
+    if (currentTurn) currentTurn.abort();
+    activeProvider = next;
+    saveProvider(activeProvider);
+    applyProvider();
+    if (activeProvider === 'horde') {
+      notify('Switched to AI Horde (community GPUs — prompts leave your device).', 'info');
+    } else {
+      notify('Switched to local WebGPU model.', 'info');
+    }
   });
 
   els.attachBtn?.addEventListener('click', () => {
@@ -835,6 +1059,7 @@ async function refreshScripts() {
     els.reloadBtn.textContent = 'Reloading…';
   }
   scriptsCacheBust = `?t=${Date.now()}`;
+  hordeModulePromise = null;
   try {
     await loadDynamicModules();
     notify('Scripts reloaded.', 'success');
@@ -873,28 +1098,121 @@ function showWebGpuGate(probe) {
     envEl.textContent = bits.join(' · ');
     /** @type {HTMLElement} */ (envEl).hidden = bits.length === 0;
   }
-  els.input.disabled = true;
-  els.input.placeholder = 'WebGPU required — see banner above.';
-  els.send.disabled = true;
-  if (els.attachBtn) els.attachBtn.disabled = true;
+  setComposerEnabled(false, 'WebGPU required — switch to AI Horde or see banner above.');
   refreshModeLine('unsupported');
+}
+
+function persistActiveSession() {
+  if (!activeSessionId) return;
+  saveSessionMessages(activeSessionId, history);
+  renderSessionSelect();
+}
+
+function renderSessionSelect() {
+  if (!els.sessionSelect) return;
+  const sessions = loadSessions();
+  els.sessionSelect.replaceChildren();
+  for (const s of sessions) {
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = s.title;
+    els.sessionSelect.appendChild(opt);
+  }
+  if (activeSessionId) {
+    els.sessionSelect.value = activeSessionId;
+  }
+}
+
+/** @param {string} sessionId */
+function switchSession(sessionId) {
+  const sessions = loadSessions();
+  const target = sessions.find((s) => s.id === sessionId);
+  if (!target) return;
+  activeSessionId = target.id;
+  saveActiveSessionId(activeSessionId);
+  history = [...target.messages];
+  renderSessionSelect();
+  renderInitialHistory();
+}
+
+async function resumePendingHordeJobIfAny() {
+  const pending = loadPendingHordeJob();
+  if (!pending) return;
+
+  if (pending.sessionId !== activeSessionId) {
+    switchSession(pending.sessionId);
+  }
+
+  currentTurn = new AbortController();
+  els.send.hidden = true;
+  els.stop.hidden = false;
+  els.input.disabled = true;
+
+  const bubble = appendBubble('asst', '_Resuming previous AI Horde request…_');
+  refreshModeLine('horde-wait', 'AI Horde · Resuming previous request…');
+
+  try {
+    const { pollHordeJob } = await loadHordeAdapter();
+    const result = await pollHordeJob({
+      jobId: pending.jobId,
+      signal: currentTurn.signal,
+      onStatus: ({ queuePosition, waitTime, processing }) => {
+        const msg = processing
+          ? 'Generating on a volunteer GPU…'
+          : queuePosition > 0
+          ? `Queued on AI Horde (#${queuePosition}${waitTime > 0 ? `, ~${waitTime}s` : ''})…`
+          : `Waiting for an AI Horde worker${waitTime > 0 ? ` (~${waitTime}s)` : ''}…`;
+        bubble.innerHTML = renderMarkdown(`_${msg}_`);
+        refreshModeLine('horde-wait', `AI Horde · ${msg}`);
+      }
+    });
+    clearPendingHordeJob();
+    const finalContent = result.content || '';
+    bubble.innerHTML = renderMarkdown(finalContent);
+    if (result.model) lastHordeModel = result.model;
+    history.push({ role: 'assistant', content: finalContent });
+    persistActiveSession();
+    refreshModeLine();
+  } catch (err) {
+    clearPendingHordeJob();
+    if (bubble.parentElement) bubble.parentElement.remove();
+    if (err && /** @type {any} */ (err).name === 'AbortError') {
+      notify('Stopped.', 'warn');
+    } else {
+      const message = /** @type {any} */ (err)?.message || String(err);
+      notify(`Previous request did not complete: ${message}`, 'warn');
+    }
+    refreshModeLine();
+  } finally {
+    currentTurn = null;
+    els.send.hidden = false;
+    els.stop.hidden = true;
+    els.input.disabled = false;
+  }
 }
 
 async function boot() {
   await loadDynamicModules();
-  history = loadHistory();
+  let sessions = loadSessions();
+  if (sessions.length === 0) {
+    sessions = [createSession()];
+  }
+  const savedActiveId = loadActiveSessionId();
+  const active = sessions.find((s) => s.id === savedActiveId) || sessions[0];
+  activeSessionId = active.id;
+  saveActiveSessionId(activeSessionId);
+  history = [...active.messages];
+  activeProvider = loadProvider();
+  renderSessionSelect();
   renderInitialHistory();
 
   wireEvents();
   autoResize();
 
-  const probe = await probeWebGpu();
-  console.log('[chat:webgpu] probe', probe);
-  if (!probe.ok) {
-    showWebGpuGate(probe);
-    return;
-  }
-  applySelectedModel();
+  webGpuProbe = await probeWebGpu();
+  console.log('[chat:webgpu] probe', webGpuProbe);
+  applyProvider();
+  void resumePendingHordeJobIfAny();
 }
 
 void boot();

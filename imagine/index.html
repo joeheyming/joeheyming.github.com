@@ -197,10 +197,70 @@
           <span class="imagine-emoji" aria-hidden="true">🎨</span>
           <div class="imagine-title-text">
             <h1>Imagine</h1>
-            <p id="imagine-mode-line">Local image generator</p>
+            <p id="imagine-mode-line">AI Horde · Community GPUs</p>
           </div>
         </div>
       </header>
+
+      <div class="imagine-provider-bar">
+        <div class="imagine-bar-group">
+          <label for="imagine-provider" class="imagine-provider-label">AI backend</label>
+          <select
+            id="imagine-provider"
+            class="imagine-provider-select"
+            aria-label="AI backend"
+            title="Choose where image generation runs"
+          >
+            <option value="horde" selected>AI Horde (Community — instant, no download)</option>
+            <option value="local">Local WebGPU (Janus-Pro / SD-Turbo — ~2.2 GB install)</option>
+          </select>
+          <button
+            type="button"
+            id="imagine-horde-key"
+            class="imagine-btn-icon imagine-horde-key-btn"
+            title="Optional AI Horde API key for queue priority"
+            aria-label="Set AI Horde API key"
+          >
+            🔑
+          </button>
+        </div>
+        <div class="imagine-bar-group">
+          <label for="imagine-session-select" class="imagine-provider-label">Session</label>
+          <select
+            id="imagine-session-select"
+            class="imagine-session-select"
+            aria-label="Imagine session"
+            title="Switch image session"
+          ></select>
+          <button
+            type="button"
+            id="imagine-session-new"
+            class="imagine-btn-ghost imagine-btn-icon"
+            title="New session"
+            aria-label="New session"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            id="imagine-session-rename"
+            class="imagine-btn-ghost imagine-btn-icon"
+            title="Rename session"
+            aria-label="Rename session"
+          >
+            ✏️
+          </button>
+          <button
+            type="button"
+            id="imagine-session-delete"
+            class="imagine-btn-ghost imagine-btn-icon"
+            title="Delete session"
+            aria-label="Delete session"
+          >
+            🗑️
+          </button>
+        </div>
+      </div>
 
       <div id="imagine-unsupported" class="imagine-unsupported" role="alert" hidden>
         <strong>This image generator needs WebGPU.</strong>
@@ -371,6 +431,36 @@
           >
             🎲
           </button>
+          <button
+            type="button"
+            id="imagine-advanced-toggle"
+            class="imagine-btn-ghost"
+            aria-expanded="false"
+            aria-controls="imagine-advanced"
+            title="Show or edit extra AI Horde prompt modifiers"
+          >
+            Advanced
+          </button>
+        </div>
+        <div class="imagine-advanced" id="imagine-advanced" hidden>
+          <label class="imagine-advanced-label" for="imagine-negative-prompt">
+            Negative prompt (avoid)
+          </label>
+          <div class="imagine-advanced-row">
+            <input
+              type="text"
+              id="imagine-negative-prompt"
+              class="imagine-advanced-input"
+              value="lowres, blurry, bad anatomy, deformed, mutated, ugly, watermark, text, signature, cropped, out of frame, nsfw, nude"
+              placeholder="Leave blank to send raw prompt with no extra modifiers"
+            />
+            <button type="button" id="imagine-negative-clear" class="imagine-btn-ghost">
+              Clear
+            </button>
+            <button type="button" id="imagine-negative-reset" class="imagine-btn-ghost">
+              Reset
+            </button>
+          </div>
         </div>
         <div class="imagine-source" id="imagine-source" hidden>
           <input type="file" id="imagine-source-file" accept="image/*" hidden />

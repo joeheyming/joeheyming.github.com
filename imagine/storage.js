@@ -17,7 +17,12 @@ const INSTALLED_KEY = 'heyming.imagine.modelInstalled.v1.sd-turbo';
 const INSTALLED_KEY_PREFIX = 'heyming.imagine.modelInstalled.v1.';
 /** localStorage key for the user's last-selected model id. */
 const SELECTED_MODEL_KEY = 'heyming.imagine.selectedModel.v1';
+const PROVIDER_KEY = 'heyming.imagine.provider.v1';
+const SESSIONS_KEY = 'heyming.imagine.sessions.v1';
+const ACTIVE_SESSION_KEY = 'heyming.imagine.activeSession.v1';
+const PENDING_HORDE_KEY = 'heyming.imagine.pendingHorde.v1';
 const HISTORY_KEY = 'heyming.imagine.history.v1';
+const MAX_SESSIONS = 30;
 const MAX_HISTORY = 24;
 const THUMB_SIZE = 96;
 const THUMB_QUALITY = 0.7;
@@ -105,6 +110,263 @@ export function clearAllHistory() {
     /* ignore */
   }
   void clearAllImages();
+}
+
+/** @returns {'local' | 'horde'} */
+export function loadProvider() {
+  try {
+    return localStorage.getItem(PROVIDER_KEY) === 'local' ? 'local' : 'horde';
+  } catch {
+    return 'horde';
+  }
+}
+
+/** @param {'local' | 'horde'} provider */
+export function saveProvider(provider) {
+  try {
+    localStorage.setItem(PROVIDER_KEY, provider === 'local' ? 'local' : 'horde');
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * @typedef {Object} ImagineSession
+ * @property {string} id
+ * @property {string} title
+ * @property {number} updatedAt
+ * @property {HistoryEntry[]} entries
+ */
+
+/** @param {string} text */
+function autoSessionTitle(text) {
+  const clean = String(text || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return 'New session';
+  return clean.length > 40 ? `${clean.slice(0, 39)}…` : clean;
+}
+
+/** @returns {ImagineSession[]} */
+export function loadSessions() {
+  try {
+    const raw = localStorage.getItem(SESSIONS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter(
+          (s) =>
+            s &&
+            typeof s === 'object' &&
+            typeof s.id === 'string' &&
+            typeof s.title === 'string' &&
+            Array.isArray(s.entries)
+        );
+        if (valid.length > 0) return valid;
+      }
+    }
+    const legacy = loadHistory();
+    if (legacy.length > 0) {
+      const migrated = [
+        {
+          id: `img_sess_${Date.now()}`,
+          title: autoSessionTitle(legacy[0]?.prompt || 'Previous session'),
+          updatedAt: legacy[0]?.createdAt || Date.now(),
+          entries: legacy
+        }
+      ];
+      saveSessions(migrated);
+      saveActiveSessionId(migrated[0].id);
+      return migrated;
+    }
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+/** @param {ImagineSession[]} sessions */
+export function saveSessions(sessions) {
+  try {
+    const bounded = sessions.slice(0, MAX_SESSIONS).map((s) => ({
+      ...s,
+      entries: s.entries.slice(0, MAX_HISTORY)
+    }));
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(bounded));
+  } catch {
+    /* quota or private mode */
+  }
+}
+
+/** @returns {string} */
+export function loadActiveSessionId() {
+  try {
+    return localStorage.getItem(ACTIVE_SESSION_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+/** @param {string} id */
+export function saveActiveSessionId(id) {
+  try {
+    localStorage.setItem(ACTIVE_SESSION_KEY, id);
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * @param {string} [title]
+ * @returns {ImagineSession}
+ */
+export function createSession(title = 'New session') {
+  const session = {
+    id: `img_sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    title: title.trim() || 'New session',
+    updatedAt: Date.now(),
+    entries: []
+  };
+  saveSessions([session, ...loadSessions()]);
+  saveActiveSessionId(session.id);
+  return session;
+}
+
+/**
+ * @param {string} id
+ * @param {string} newTitle
+ * @returns {ImagineSession[]}
+ */
+export function renameSession(id, newTitle) {
+  const clean = newTitle.trim();
+  if (!clean) return loadSessions();
+  const sessions = loadSessions().map((s) =>
+    s.id === id ? { ...s, title: clean, updatedAt: Date.now() } : s
+  );
+  saveSessions(sessions);
+  return sessions;
+}
+
+/**
+ * @param {string} id
+ * @returns {ImagineSession[]}
+ */
+export function deleteSession(id) {
+  const existing = loadSessions();
+  const target = existing.find((s) => s.id === id);
+  if (target) {
+    for (const e of target.entries) {
+      void deleteFullImage(e.id);
+    }
+  }
+  const remaining = existing.filter((s) => s.id !== id);
+  saveSessions(remaining);
+  if (loadActiveSessionId() === id) {
+    saveActiveSessionId(remaining[0]?.id || '');
+  }
+  return remaining;
+}
+
+/**
+ * @param {string} sessionId
+ * @param {HistoryEntry} entry
+ * @returns {ImagineSession[]}
+ */
+export function pushSessionEntry(sessionId, entry) {
+  const sessions = loadSessions();
+  const idx = sessions.findIndex((s) => s.id === sessionId);
+  if (idx === -1) return sessions;
+  const current = sessions[idx];
+  const combined = [entry, ...current.entries];
+  const entries = combined.slice(0, MAX_HISTORY);
+  for (const dropped of combined.slice(MAX_HISTORY)) {
+    void deleteFullImage(dropped.id);
+  }
+  const title = current.title === 'New session' ? autoSessionTitle(entry.prompt) : current.title;
+  const updated = { ...current, title, updatedAt: Date.now(), entries };
+  const next = [updated, ...sessions.filter((s) => s.id !== sessionId)];
+  saveSessions(next);
+  return next;
+}
+
+/**
+ * @param {string} sessionId
+ * @param {string} entryId
+ * @returns {ImagineSession[]}
+ */
+export function removeSessionEntry(sessionId, entryId) {
+  void deleteFullImage(entryId);
+  const sessions = loadSessions().map((s) =>
+    s.id === sessionId ? { ...s, entries: s.entries.filter((e) => e.id !== entryId) } : s
+  );
+  saveSessions(sessions);
+  return sessions;
+}
+
+/**
+ * @param {string} sessionId
+ * @returns {ImagineSession[]}
+ */
+export function clearSessionEntries(sessionId) {
+  const sessions = loadSessions();
+  const target = sessions.find((s) => s.id === sessionId);
+  if (target) {
+    for (const e of target.entries) {
+      void deleteFullImage(e.id);
+    }
+  }
+  const next = sessions.map((s) => (s.id === sessionId ? { ...s, entries: [] } : s));
+  saveSessions(next);
+  return next;
+}
+
+/**
+ * @typedef {Object} PendingHordeImageJob
+ * @property {string} sessionId
+ * @property {string} jobId
+ * @property {string} prompt
+ * @property {number} startedAt
+ */
+
+/** @returns {PendingHordeImageJob | null} */
+export function loadPendingHordeJob() {
+  try {
+    const raw = localStorage.getItem(PENDING_HORDE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      typeof parsed.jobId !== 'string' ||
+      typeof parsed.sessionId !== 'string' ||
+      typeof parsed.prompt !== 'string'
+    ) {
+      return null;
+    }
+    if (Date.now() - Number(parsed.startedAt || 0) > 10 * 60 * 1000) {
+      clearPendingHordeJob();
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/** @param {PendingHordeImageJob} job */
+export function savePendingHordeJob(job) {
+  try {
+    localStorage.setItem(PENDING_HORDE_KEY, JSON.stringify(job));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearPendingHordeJob() {
+  try {
+    localStorage.removeItem(PENDING_HORDE_KEY);
+  } catch {
+    /* ignore */
+  }
 }
 
 /**
