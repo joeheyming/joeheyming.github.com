@@ -1478,6 +1478,12 @@ const PAGES = [
     url: `${BASE_URL}/emulator/turbografx16/`,
     output: 'emulator/turbografx16/turbografx16-preview.png',
     title: 'TurboGrafx-16'
+  },
+  // --- synced from apps-registry.json ---
+  {
+    url: `${BASE_URL}/emulator/gamecube/`,
+    output: 'emulator/gamecube/gamecube-preview.png',
+    title: 'GameCube'
   }
 ];
 

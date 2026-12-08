@@ -163,6 +163,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://joeheyming.github.io/emulator/gamecube/</loc>
+    <lastmod>2026-12-08T00:00:00+00:00</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://joeheyming.github.io/emulator/gb/</loc>
     <lastmod>2026-12-07T00:00:00+00:00</lastmod>
     <changefreq>weekly</changefreq>
