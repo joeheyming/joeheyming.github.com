@@ -12,6 +12,7 @@
 
 import { createOSEmbed } from '/os-embed.js';
 import { createNotifier } from '/notifications.js';
+import { hordeKeyKind, promptHordeApiKey } from '/shared/horde-key.js';
 import { stageImageForPaint, takeImagineImage } from '/paint-handoff.js';
 import {
   isWebGpuSupported,
@@ -23,18 +24,28 @@ import {
   IMAGE_MODELS
 } from './diffusion-adapter.js';
 import {
-  loadHistory,
-  pushHistory,
   blobToThumbDataUrl,
   hasInstalledModel,
   markModelInstalled,
   clearModelInstalledFlag,
   cacheFullImage,
   loadFullImage,
-  removeHistoryItem,
-  clearAllHistory,
   loadSelectedModel,
-  saveSelectedModel
+  saveSelectedModel,
+  loadProvider,
+  saveProvider,
+  loadSessions,
+  loadActiveSessionId,
+  saveActiveSessionId,
+  createSession,
+  renameSession,
+  deleteSession,
+  pushSessionEntry,
+  removeSessionEntry,
+  clearSessionEntries,
+  loadPendingHordeJob,
+  savePendingHordeJob,
+  clearPendingHordeJob
 } from './storage.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -43,6 +54,24 @@ const els = {
   app: $('imagine-app'),
   main: $('imagine-main'),
   modeLine: $('imagine-mode-line'),
+  providerSelect: /** @type {HTMLSelectElement | null} */ (
+    document.getElementById('imagine-provider')
+  ),
+  sessionSelect: /** @type {HTMLSelectElement | null} */ (
+    document.getElementById('imagine-session-select')
+  ),
+  sessionNewBtn: /** @type {HTMLButtonElement | null} */ (
+    document.getElementById('imagine-session-new')
+  ),
+  sessionRenameBtn: /** @type {HTMLButtonElement | null} */ (
+    document.getElementById('imagine-session-rename')
+  ),
+  sessionDeleteBtn: /** @type {HTMLButtonElement | null} */ (
+    document.getElementById('imagine-session-delete')
+  ),
+  hordeKeyBtn: /** @type {HTMLButtonElement | null} */ (
+    document.getElementById('imagine-horde-key')
+  ),
   unsupported: $('imagine-unsupported'),
   unsupportedDetail: /** @type {HTMLElement} */ (
     document.querySelector('#imagine-unsupported [data-role="detail"]')
@@ -71,6 +100,19 @@ const els = {
   seedLabel: $('imagine-seed-label'),
   seed: /** @type {HTMLInputElement} */ ($('imagine-seed')),
   seedRandom: /** @type {HTMLButtonElement} */ ($('imagine-seed-random')),
+  advancedToggle: /** @type {HTMLButtonElement | null} */ (
+    document.getElementById('imagine-advanced-toggle')
+  ),
+  advancedPanel: document.getElementById('imagine-advanced'),
+  negativePrompt: /** @type {HTMLInputElement | null} */ (
+    document.getElementById('imagine-negative-prompt')
+  ),
+  negativeClear: /** @type {HTMLButtonElement | null} */ (
+    document.getElementById('imagine-negative-clear')
+  ),
+  negativeReset: /** @type {HTMLButtonElement | null} */ (
+    document.getElementById('imagine-negative-reset')
+  ),
   source: $('imagine-source'),
   sourceFile: /** @type {HTMLInputElement} */ ($('imagine-source-file')),
   sourcePick: /** @type {HTMLButtonElement} */ ($('imagine-source-pick')),
@@ -118,6 +160,31 @@ let currentResult = null;
 let sourceImage = /** @type {HTMLImageElement | null} */ (null);
 let sourceObjectUrl = '';
 
+/** @type {'local' | 'horde'} */
+let activeProvider = 'horde';
+
+/** @type {string} */
+let activeSessionId = '';
+
+/** @type {Awaited<ReturnType<typeof probeWebGpu>> | null} */
+let webGpuProbe = null;
+
+/** @type {string} */
+let lastHordeModel = '';
+
+/** @type {Promise<typeof import('./horde-adapter.js')> | null} */
+let hordeModulePromise = null;
+
+function loadHordeAdapter() {
+  if (!hordeModulePromise) {
+    hordeModulePromise = import('./horde-adapter.js').catch((err) => {
+      hordeModulePromise = null;
+      throw err;
+    });
+  }
+  return hordeModulePromise;
+}
+
 /** Held URLs for revoke-on-replace. */
 let currentImgObjectUrl = '';
 
@@ -141,6 +208,13 @@ function selectedModel() {
 
 /** @param {'unsupported'|'loading'|null} [state] @param {string} [detail] */
 function refreshModeLine(state, detail) {
+  if (activeProvider === 'horde') {
+    const modelSuffix = lastHordeModel ? ` · ${lastHordeModel}` : '';
+    const queueSuffix =
+      hordeKeyKind() === 'registered' ? ' · your AI Horde key' : ' · anonymous queue';
+    els.modeLine.textContent = `AI Horde · Community GPUs (prompts leave device)${queueSuffix}${modelSuffix}`;
+    return;
+  }
   if (state === 'unsupported') {
     els.modeLine.textContent = 'WebGPU not available';
     return;
@@ -155,6 +229,59 @@ function refreshModeLine(state, detail) {
     return;
   }
   els.modeLine.textContent = `Local · ${info.label} (${info.sizeLabel}) — install required`;
+}
+
+function setComposerDisabled(disabled) {
+  els.prompt.disabled = disabled;
+  els.generateBtn.disabled = disabled;
+  els.installBtn.disabled = disabled;
+  els.model.disabled = disabled;
+  els.seed.disabled = disabled;
+  els.seedRandom.disabled = disabled;
+  els.sourcePick.disabled = disabled;
+  els.sourceClear.disabled = disabled;
+  els.strength.disabled = disabled;
+}
+
+function applyProvider() {
+  if (els.providerSelect) {
+    els.providerSelect.value = activeProvider;
+  }
+  if (els.hordeKeyBtn) els.hordeKeyBtn.hidden = activeProvider !== 'horde';
+  const modelLabel = els.model?.closest('.imagine-model-label');
+
+  if (activeProvider === 'horde') {
+    els.unsupported.hidden = true;
+    setInstallCardVisible(false);
+    setComposerDisabled(false);
+    if (modelLabel) /** @type {HTMLElement} */ (modelLabel).hidden = true;
+    if (els.features) els.features.textContent = '512×512 · community GPU · optional seed';
+    if (els.outputSub) {
+      els.outputSub.textContent =
+        'Powered by AI Horde community GPUs — no sign-up, no download. Prompts leave your device.';
+    }
+    if (els.seedLabel) els.seedLabel.hidden = false;
+    if (els.seedRandom) els.seedRandom.hidden = false;
+    if (els.advancedToggle) els.advancedToggle.hidden = false;
+    if (els.source) els.source.hidden = true;
+    if (els.useSourceBtn) els.useSourceBtn.hidden = true;
+    refreshModeLine();
+    return;
+  }
+
+  if (els.advancedToggle) {
+    els.advancedToggle.hidden = true;
+    els.advancedToggle.setAttribute('aria-expanded', 'false');
+  }
+  if (els.advancedPanel) els.advancedPanel.hidden = true;
+  if (modelLabel) /** @type {HTMLElement} */ (modelLabel).hidden = false;
+  if (webGpuProbe && !webGpuProbe.ok) {
+    showUnsupported(webGpuProbe.detail);
+    return;
+  }
+  els.unsupported.hidden = true;
+  setComposerDisabled(false);
+  applySelectedModel();
 }
 
 function setInstallCardVisible(visible) {
@@ -329,31 +456,63 @@ function ensureEngineReady(opts = {}) {
  */
 async function generateTurn(prompt, seed) {
   if (currentTurn) return;
-  if (!isWebGpuSupported()) {
-    notify('WebGPU is required to generate images. See the banner above.', 'error');
-    return;
-  }
 
-  const ready = await ensureEngineReady();
-  if (!ready) return;
+  const provider = activeProvider;
+  if (provider === 'local') {
+    if (!isWebGpuSupported()) {
+      notify(
+        'WebGPU is required for local generation. Switch to AI Horde or see the banner above.',
+        'error'
+      );
+      return;
+    }
+
+    const ready = await ensureEngineReady();
+    if (!ready) return;
+  }
 
   currentTurn = new AbortController();
   setComposerBusy(true);
   showCurrentFrame();
-  setProgress(0, 'Preparing…');
+  setProgress(0, provider === 'horde' ? 'Submitting to AI Horde…' : 'Preparing…');
 
   try {
-    const result = await generateImage({
-      prompt,
-      seed: typeof seed === 'number' ? seed : undefined,
-      image: selectedModel().supportsImage ? sourceImage : null,
-      strength: readStrength(),
-      signal: currentTurn.signal,
-      onProgress: ({ progress, text }) => setProgress(progress, text)
-    });
+    let result;
+    if (provider === 'horde') {
+      const { hordeGenerateImage } = await loadHordeAdapter();
+      result = await hordeGenerateImage({
+        prompt,
+        negativePrompt: els.negativePrompt ? els.negativePrompt.value.trim() : undefined,
+        seed: typeof seed === 'number' ? seed : undefined,
+        signal: currentTurn.signal,
+        onJobId: (jobId) => {
+          savePendingHordeJob({
+            sessionId: activeSessionId,
+            jobId,
+            prompt,
+            startedAt: Date.now()
+          });
+        },
+        onProgress: ({ progress, text }) => setProgress(progress, text)
+      });
+      clearPendingHordeJob();
+      if (result.modelId && result.modelId.startsWith('horde:')) {
+        lastHordeModel = result.modelId.slice('horde:'.length);
+        refreshModeLine();
+      }
+    } else {
+      result = await generateImage({
+        prompt,
+        seed: typeof seed === 'number' ? seed : undefined,
+        image: selectedModel().supportsImage ? sourceImage : null,
+        strength: readStrength(),
+        signal: currentTurn.signal,
+        onProgress: ({ progress, text }) => setProgress(progress, text)
+      });
+    }
 
     setCurrentImage(result);
-    if (selectedModel().supportsSeed) {
+    if (provider === 'horde' || selectedModel().supportsSeed) {
       els.seed.value = String(result.seed);
     }
     window.heymingAchievements?.unlockForCurrentApp('first-action');
@@ -362,7 +521,7 @@ async function generateTurn(prompt, seed) {
     try {
       const thumbDataUrl = await blobToThumbDataUrl(result.blob);
       const entryId = `img_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      pushHistory({
+      pushSessionEntry(activeSessionId, {
         id: entryId,
         prompt: result.prompt,
         seed: result.seed,
@@ -370,16 +529,14 @@ async function generateTurn(prompt, seed) {
         thumbDataUrl,
         createdAt: Date.now()
       });
-      // Stash the full PNG in Cache Storage so the history click
-      // handler can show it at full size later. Fire-and-forget;
-      // failures are logged inside cacheFullImage and don't affect
-      // the in-memory currentResult.
       void cacheFullImage(entryId, result.blob);
+      renderSessionSelect();
       renderHistory();
     } catch (err) {
       console.warn('[imagine:history] could not store thumbnail', err);
     }
   } catch (err) {
+    clearPendingHordeJob();
     if (err && /** @type {any} */ (err).name === 'AbortError') {
       notify('Stopped.', 'warn');
     } else {
@@ -447,11 +604,9 @@ function setCurrentImage(result) {
   currentResult = result;
   els.currentImg.src = result.url;
   els.currentImg.alt = result.prompt;
-  const size = IMAGE_MODELS[result.modelId || '']?.sizePx;
-  if (size) {
-    els.currentImg.width = size;
-    els.currentImg.height = size;
-  }
+  const size = IMAGE_MODELS[result.modelId || '']?.sizePx || 512;
+  els.currentImg.width = size;
+  els.currentImg.height = size;
   els.currentCaption.textContent = imageCaption(
     result.prompt,
     result.seed,
@@ -479,8 +634,55 @@ function imageCaption(prompt, seed, modelId, fromImage) {
 
 // -------------------- History --------------------
 
+function activeSessionEntries() {
+  const session = loadSessions().find((s) => s.id === activeSessionId);
+  return session ? session.entries : [];
+}
+
+function renderSessionSelect() {
+  if (!els.sessionSelect) return;
+  const sessions = loadSessions();
+  els.sessionSelect.replaceChildren();
+  for (const s of sessions) {
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = s.title;
+    els.sessionSelect.appendChild(opt);
+  }
+  if (activeSessionId) {
+    els.sessionSelect.value = activeSessionId;
+  }
+}
+
+function clearCurrentCanvas() {
+  if (currentImgObjectUrl) {
+    URL.revokeObjectURL(currentImgObjectUrl);
+    currentImgObjectUrl = '';
+  }
+  currentResult = null;
+  els.currentImg.removeAttribute('src');
+  els.currentImg.alt = '';
+  els.currentCaption.textContent = '';
+  hideCurrentFrame();
+}
+
+/** @param {string} sessionId */
+function switchSession(sessionId) {
+  const target = loadSessions().find((s) => s.id === sessionId);
+  if (!target) return;
+  activeSessionId = target.id;
+  saveActiveSessionId(activeSessionId);
+  renderSessionSelect();
+  renderHistory();
+  if (target.entries.length > 0) {
+    void loadFromHistory(target.entries[0]);
+  } else {
+    clearCurrentCanvas();
+  }
+}
+
 function renderHistory() {
-  const entries = loadHistory();
+  const entries = activeSessionEntries();
   if (entries.length === 0) {
     els.history.hidden = true;
     return;
@@ -540,18 +742,10 @@ function renderHistory() {
  * @param {import('./storage.js').HistoryEntry} entry
  */
 function removeFromHistory(entry) {
-  removeHistoryItem(entry.id);
+  removeSessionEntry(activeSessionId, entry.id);
 
   if (currentResult && currentResult.prompt === entry.prompt && currentResult.seed === entry.seed) {
-    if (currentImgObjectUrl) {
-      URL.revokeObjectURL(currentImgObjectUrl);
-      currentImgObjectUrl = '';
-    }
-    currentResult = null;
-    els.currentImg.removeAttribute('src');
-    els.currentImg.alt = '';
-    els.currentCaption.textContent = '';
-    hideCurrentFrame();
+    clearCurrentCanvas();
   }
 
   renderHistory();
@@ -565,18 +759,18 @@ function removeFromHistory(entry) {
  * be-cleared entries, blank it back to the empty state.
  */
 async function doClearAllHistory() {
-  const entries = loadHistory();
+  const entries = activeSessionEntries();
   if (entries.length === 0) return;
   const confirmed = await confirmDownload({
-    title: 'Clear all recent images?',
+    title: 'Clear all recent images in this session?',
     body:
-      `This removes ${entries.length} item${entries.length === 1 ? '' : 's'} from your Recent ` +
-      `strip and deletes their cached full-resolution PNGs from this browser. The model itself ` +
+      `This removes ${entries.length} item${entries.length === 1 ? '' : 's'} from this session's ` +
+      `Recent strip and deletes their cached full-resolution PNGs from this browser. The model itself ` +
       `stays installed.`,
     primary: 'Clear all'
   });
   if (!confirmed) return;
-  clearAllHistory();
+  clearSessionEntries(activeSessionId);
   if (currentResult) {
     if (currentImgObjectUrl) {
       URL.revokeObjectURL(currentImgObjectUrl);
@@ -737,18 +931,6 @@ function formatSeconds(ms) {
 
 // -------------------- Boot --------------------
 
-async function checkWebGpuOrFail() {
-  if (isWebGpuSupported()) {
-    const probe = await probeWebGpu();
-    if (probe.ok) return true;
-    showUnsupported(probe.detail);
-    return false;
-  }
-  const probe = await probeWebGpu();
-  showUnsupported(probe.detail);
-  return false;
-}
-
 function showUnsupported(detail) {
   els.unsupported.hidden = false;
   if (detail && els.unsupportedDetail) {
@@ -776,7 +958,10 @@ function submitGenerate() {
     els.prompt.focus();
     return;
   }
-  void generateTurn(prompt, selectedModel().supportsSeed ? readSeedFromInput() : null);
+  void generateTurn(
+    prompt,
+    activeProvider === 'horde' || selectedModel().supportsSeed ? readSeedFromInput() : null
+  );
 }
 
 /** @returns {number | null} null when the field is empty or not a number. */
@@ -967,6 +1152,96 @@ function wireEvents() {
     els.seed.focus();
   });
 
+  const defaultNegativePrompt = els.negativePrompt?.defaultValue || '';
+  els.advancedToggle?.addEventListener('click', () => {
+    if (!els.advancedPanel) return;
+    const nextOpen = els.advancedPanel.hidden;
+    els.advancedPanel.hidden = !nextOpen;
+    els.advancedToggle?.setAttribute('aria-expanded', String(nextOpen));
+  });
+  els.negativeClear?.addEventListener('click', () => {
+    if (els.negativePrompt) {
+      els.negativePrompt.value = '';
+      els.negativePrompt.focus();
+    }
+  });
+  els.negativeReset?.addEventListener('click', () => {
+    if (els.negativePrompt) {
+      els.negativePrompt.value = defaultNegativePrompt;
+    }
+  });
+
+  els.hordeKeyBtn?.addEventListener('click', () => {
+    const result = promptHordeApiKey();
+    if (result === 'set') {
+      notify('AI Horde key saved. Requests now use your key for queue priority.', 'info');
+    } else if (result === 'cleared') {
+      notify('AI Horde key removed. Using the anonymous queue.', 'info');
+    }
+    // Don't overwrite a live "waiting for a GPU" line mid-generation.
+    if (activeProvider === 'horde' && !currentTurn && result !== 'cancelled') refreshModeLine();
+  });
+
+  els.providerSelect?.addEventListener('change', () => {
+    const next = els.providerSelect?.value === 'local' ? 'local' : 'horde';
+    if (next === activeProvider) return;
+    if (currentTurn) currentTurn.abort();
+    activeProvider = next;
+    saveProvider(activeProvider);
+    applyProvider();
+    if (activeProvider === 'horde') {
+      notify('Switched to AI Horde (community GPUs — prompts leave your device).', 'info');
+    } else {
+      notify('Switched to local WebGPU model.', 'info');
+    }
+  });
+
+  els.sessionSelect?.addEventListener('change', () => {
+    const nextId = els.sessionSelect?.value || '';
+    if (!nextId || nextId === activeSessionId) return;
+    if (currentTurn) currentTurn.abort();
+    switchSession(nextId);
+  });
+
+  els.sessionNewBtn?.addEventListener('click', () => {
+    if (currentTurn) currentTurn.abort();
+    const created = createSession();
+    activeSessionId = created.id;
+    renderSessionSelect();
+    renderHistory();
+    clearCurrentCanvas();
+    notify('Started a new imagine session.', 'info');
+    els.prompt.focus();
+  });
+
+  els.sessionRenameBtn?.addEventListener('click', () => {
+    const current = loadSessions().find((s) => s.id === activeSessionId);
+    const nextTitle = window.prompt('Rename session:', current?.title || 'New session');
+    if (nextTitle === null) return;
+    const trimmed = nextTitle.trim();
+    if (!trimmed) return;
+    renameSession(activeSessionId, trimmed);
+    renderSessionSelect();
+    notify('Session renamed.', 'success');
+  });
+
+  els.sessionDeleteBtn?.addEventListener('click', () => {
+    const current = loadSessions().find((s) => s.id === activeSessionId);
+    if (!window.confirm(`Delete session "${current?.title || 'New session'}"?`)) return;
+    if (currentTurn) currentTurn.abort();
+    const remaining = deleteSession(activeSessionId);
+    if (remaining.length === 0) {
+      const fresh = createSession();
+      activeSessionId = fresh.id;
+      renderSessionSelect();
+      renderHistory();
+      clearCurrentCanvas();
+    } else {
+      switchSession(remaining[0].id);
+    }
+    notify('Session deleted.', 'info');
+  });
+
   els.model.addEventListener('change', () => {
     const next = els.model.value;
     if (!IMAGE_MODELS[next]) {
@@ -1025,22 +1300,93 @@ async function takePaintSource() {
   notify('Using the picture from Paint.', 'success');
 }
 
+async function resumePendingHordeJobIfAny() {
+  const pending = loadPendingHordeJob();
+  if (!pending) return;
+
+  if (pending.sessionId !== activeSessionId) {
+    switchSession(pending.sessionId);
+  }
+
+  currentTurn = new AbortController();
+  setComposerBusy(true);
+  showCurrentFrame();
+  setProgress(0.15, 'Resuming previous AI Horde request…');
+
+  try {
+    const { pollHordeImageJob } = await loadHordeAdapter();
+    const result = await pollHordeImageJob({
+      jobId: pending.jobId,
+      prompt: pending.prompt,
+      startedAt: pending.startedAt,
+      signal: currentTurn.signal,
+      onProgress: ({ progress, text }) => setProgress(progress, text)
+    });
+    clearPendingHordeJob();
+    if (result.modelId && result.modelId.startsWith('horde:')) {
+      lastHordeModel = result.modelId.slice('horde:'.length);
+      refreshModeLine();
+    }
+    setCurrentImage(result);
+    els.seed.value = String(result.seed);
+    notify(`Resumed image ready (${formatSeconds(result.timeMs)}s)`, 'success');
+
+    try {
+      const thumbDataUrl = await blobToThumbDataUrl(result.blob);
+      const entryId = `img_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      pushSessionEntry(activeSessionId, {
+        id: entryId,
+        prompt: result.prompt,
+        seed: result.seed,
+        modelId: result.modelId,
+        thumbDataUrl,
+        createdAt: Date.now()
+      });
+      void cacheFullImage(entryId, result.blob);
+      renderSessionSelect();
+      renderHistory();
+    } catch (err) {
+      console.warn('[imagine:history] could not store resumed thumbnail', err);
+    }
+  } catch (err) {
+    clearPendingHordeJob();
+    if (err && /** @type {any} */ (err).name === 'AbortError') {
+      notify('Stopped.', 'warn');
+    } else {
+      const message = /** @type {any} */ (err)?.message || String(err);
+      notify(`Previous request did not complete: ${message}`, 'warn');
+    }
+    if (!currentResult) hideCurrentFrame();
+  } finally {
+    currentTurn = null;
+    setComposerBusy(false);
+    hideProgressOverlay();
+  }
+}
+
 async function boot() {
+  activeProvider = loadProvider();
+  let sessions = loadSessions();
+  if (sessions.length === 0) {
+    sessions = [createSession()];
+  }
+  const savedActiveId = loadActiveSessionId();
+  const active = sessions.find((s) => s.id === savedActiveId) || sessions[0];
+  activeSessionId = active.id;
+  saveActiveSessionId(activeSessionId);
+
   populateModelSelect();
   wireEvents();
+  renderSessionSelect();
   renderHistory();
-  refreshModeLine();
+  if (active.entries.length > 0) {
+    void loadFromHistory(active.entries[0]);
+  }
   void takePaintSource();
 
-  const ok = await checkWebGpuOrFail();
-  if (!ok) return;
-
-  // Returning visitor: model bytes are already in cache, so silently
-  // re-init the engine without scaring the user with a download
-  // dialog. On the first visit (or after the user purged the cache)
-  // we show the install card instead. applySelectedModel handles
-  // both branches and writes the right install-card copy.
-  applySelectedModel();
+  webGpuProbe = await probeWebGpu();
+  applyProvider();
+  void resumePendingHordeJobIfAny();
 }
 
 void boot();
