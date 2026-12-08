@@ -283,7 +283,7 @@ function landerHtml(cfg) {
           desktop
             ? `<h2>Not in this browser</h2>
         <p class="picker-help">
-          Nintendo 3DS games do not run on this page. Play them in ${escapeHtml(
+          ${escapeHtml(title)} games do not run on this page. Play them in ${escapeHtml(
             cfg.desktopName || 'the desktop emulator'
           )}, a free emulator for your computer or Android device.
         </p>
@@ -295,7 +295,9 @@ function landerHtml(cfg) {
               )}</a>
         </div>
         <p class="picker-help">
-          Windows, macOS, Linux, and Android. Load a game you dumped from a 3DS you own.
+          Windows, macOS, Linux, and Android. Load a game you dumped from a ${escapeHtml(
+            title
+          )} you own.
         </p>
         <p class="picker-help"><a href="/emulator/">All consoles</a></p>`
             : `<h2>${emoji} ${escapeHtml(title)} Emulator</h2>

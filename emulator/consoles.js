@@ -524,6 +524,26 @@
       accentGoldHex: '#075985'
     },
 
+    // No browser core yet. EmulatorJS has no GameCube core; the request is
+    // tracked at linuxserver/emulatorjs#165 (PS2 or GameCube support). The page
+    // links there and to Dolphin, the desktop emulator.
+    gamecube: {
+      id: 'gamecube',
+      title: 'GameCube',
+      subtitle: 'Not in the browser',
+      emoji: '🎮',
+      logo: commonsPhoto('Nintendo-GameCube-Console-FL.jpg'),
+      pageTitle: 'GameCube — Not in the Browser 🎮',
+      desktopOnly: true,
+      desktopName: 'Dolphin',
+      desktopUrl: 'https://dolphin-emu.org/download/',
+      seoDescription:
+        'GameCube games do not run in a web browser yet. Download Dolphin, a free GameCube and Wii emulator for Windows, macOS, Linux, and Android, and play on your own computer.',
+      // Indigo, close to the GameCube's violet body without the PlayStation blue.
+      accentHex: '#4f46e5',
+      accentGoldHex: '#312e81'
+    },
+
     neogeo: {
       id: 'neogeo',
       title: 'Neo Geo',
