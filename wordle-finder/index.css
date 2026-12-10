@@ -83,6 +83,7 @@ body {
   width: 28px;
   height: 28px;
   min-width: 28px;
+  min-height: 28px;
   color: var(--text-on-accent);
   font-family: var(--font-ui);
   font-style: italic;

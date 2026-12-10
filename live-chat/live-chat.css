@@ -577,6 +577,24 @@
   box-shadow: none;
 }
 
+.live-chat .live-chat__badge {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--lc-accent);
+  color: #0c0e12;
+  font-size: 11px;
+  line-height: 1.4em;
+  text-align: center;
+  vertical-align: 1px;
+}
+
+.live-chat .live-chat__badge[hidden] {
+  display: none;
+}
+
 .live-chat .live-chat__send-label {
   font: inherit;
   font-weight: 600;

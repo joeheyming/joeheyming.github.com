@@ -29,18 +29,66 @@ export default {
     {
       heading: 'Mods and maps',
       items: [
-        { label: 'Legend of DOOM', text: 'A fan-made Zelda-themed conversion.' },
-        { label: 'Mario DOOM', text: 'By Valigarmander.' },
-        { label: 'Super MAYhem 17', text: 'A Mario map campaign.' },
-        { label: 'Metroid DOOM', text: "Spram's Metroidvania conversion." },
-        { label: 'Castlevania: Simon’s Destiny', text: 'By Batandy.' },
-        { label: 'Sonic DOOM', text: 'By AeriaVelocity.' },
-        { label: 'Batman DOOM', text: 'By ACE Team.' },
-        { label: 'Zombies', text: 'By T.C.H.G.' },
-        { label: 'Sigil and Sigil II', text: 'By John Romero.' },
-        { label: 'Pokémon DOOM', text: 'By John Dizon.' },
-        { label: 'Simpsons DOOM', text: 'By Blauwkamp and Fuoco.' },
-        { label: 'Pirate DOOM', text: 'By Arch.' }
+        {
+          label: 'Legend of DOOM',
+          href: 'https://www.moddb.com/mods/legend-of-doom',
+          text: 'A fan-made Zelda-themed conversion.'
+        },
+        {
+          label: 'Mario DOOM',
+          href: 'https://www.doomworld.com/forum/topic/116454-mariodoompk3-vanilla-edition-unofficial-patch/',
+          text: 'By Valigarmander.'
+        },
+        {
+          label: 'Super MAYhem 17',
+          href: 'https://www.doomworld.com/idgames/levels/doom2/Ports/megawads/mayhem17',
+          text: 'A Mario map campaign.'
+        },
+        {
+          label: 'Metroid DOOM',
+          href: 'https://www.moddb.com/mods/sprams-metroid-doom',
+          text: "Spram's Metroidvania conversion."
+        },
+        {
+          label: 'Castlevania: Simon’s Destiny',
+          href: 'https://batandy.itch.io/simonsdestiny',
+          text: 'By Batandy.'
+        },
+        {
+          label: 'Sonic DOOM',
+          href: 'https://codeberg.org/Sonic-LockandLoad/SonicDoom-Legacy',
+          text: 'By AeriaVelocity.'
+        },
+        {
+          label: 'Batman DOOM',
+          href: 'https://www.doomworld.com/idgames/themes/batman/batman',
+          text: 'By ACE Team.'
+        },
+        {
+          label: 'Zombies',
+          href: 'https://www.doomworld.com/idgames/levels/doom2/v-z/zombies',
+          text: 'By T.C.H.G.'
+        },
+        {
+          label: 'Sigil and Sigil II',
+          href: 'https://romero.com/sigil',
+          text: 'By John Romero.'
+        },
+        {
+          label: 'Pokémon DOOM',
+          href: 'https://archive.org/details/pokemon-doom-wad',
+          text: 'By John Dizon.'
+        },
+        {
+          label: 'Simpsons DOOM',
+          href: 'https://www.doomworld.com/idgames/themes/simpsons/simpsons',
+          text: 'By Blauwkamp and Fuoco.'
+        },
+        {
+          label: 'Pirate DOOM',
+          href: 'https://www.doomworld.com/idgames/levels/doom2/Ports/p-r/pirates',
+          text: 'By Arch.'
+        }
       ]
     },
     {
@@ -57,6 +105,7 @@ export default {
         },
         {
           label: 'idgames archive',
+          href: 'https://www.doomworld.com/idgames/',
           text: 'The Batman, Sigil, Super MAYhem and other idgames maps download from its mirror.'
         },
         {

@@ -229,13 +229,18 @@ export function mountLiveChat(opts = {}) {
   let metaNextAt = 0;
   let destroyed = false;
   let stickToBottom = true;
+  // Unread badge: IDs the reader has seen. Null until the first load while closed.
+  let messagesLoaded = false;
+  /** @type {Set<string> | null} */
+  let readIds = null;
+  let unreadCount = 0;
 
   const root = document.createElement('div');
   root.className = toggle ? 'live-chat live-chat--toggle' : 'live-chat';
   root.dataset.room = room;
   root.hidden = false;
   root.innerHTML = `
-    <button type="button" class="live-chat__chip" aria-label="Open live chat">Chat</button>
+    <button type="button" class="live-chat__chip" aria-label="Open live chat">Chat<span class="live-chat__badge" hidden></span></button>
     <section class="live-chat__panel" aria-label="Live chat" hidden>
       <header class="live-chat__header">
         <div class="live-chat__title">Live chat<span class="live-chat__tz"></span></div>
@@ -270,6 +275,7 @@ export function mountLiveChat(opts = {}) {
   }
 
   const chip = /** @type {HTMLButtonElement} */ (root.querySelector('.live-chat__chip'));
+  const badge = /** @type {HTMLElement} */ (root.querySelector('.live-chat__badge'));
   const panel = /** @type {HTMLElement} */ (root.querySelector('.live-chat__panel'));
   const feed = /** @type {HTMLElement} */ (root.querySelector('.live-chat__feed'));
   const demoBanner = /** @type {HTMLElement} */ (root.querySelector('.live-chat__demo'));
@@ -324,12 +330,29 @@ export function mountLiveChat(opts = {}) {
     }
   }
 
+  /**
+   * Unread = messages that arrived while the panel was closed. While open, the
+   * reader sees everything; on close, the messages on screen become the baseline.
+   */
+  function refreshUnread() {
+    if (messagesLoaded && (open || !readIds)) {
+      readIds = new Set(messages.map((m) => m.id));
+    }
+    unreadCount = open || !readIds ? 0 : messages.filter((m) => !readIds?.has(m.id)).length;
+    badge.hidden = unreadCount === 0;
+    badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+    let label = open ? 'Close live chat' : 'Open live chat';
+    if (!open && unreadCount) label += `, ${unreadCount} unread`;
+    chip.setAttribute('aria-label', label);
+  }
+
   function applyOpen() {
     panel.hidden = !open;
     chip.hidden = toggle ? false : open;
     chip.setAttribute('aria-expanded', open ? 'true' : 'false');
-    chip.setAttribute('aria-label', open ? 'Close live chat' : 'Open live chat');
     storeOpenPref(open);
+    if (!open) readIds = null;
+    refreshUnread();
     if (open) {
       preloadTextModel();
       schedulePoll(true);
@@ -459,6 +482,8 @@ export function mountLiveChat(opts = {}) {
     if (!enabled) return;
     if (!configured) {
       messages = loadDemoMessages(room);
+      messagesLoaded = true;
+      refreshUnread();
       renderFeed();
       return;
     }
@@ -470,6 +495,8 @@ export function mountLiveChat(opts = {}) {
       applyReactionEvents(incoming, parseReactionEvents(table, room));
       reactions.reconcile(seenReactIds(incoming));
       messages = incoming;
+      messagesLoaded = true;
+      refreshUnread();
       renderFeed();
     } catch (err) {
       console.warn('Live chat Messages read failed', err);
