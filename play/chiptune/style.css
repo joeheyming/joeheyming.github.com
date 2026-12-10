@@ -329,6 +329,10 @@
   gap: 0.35rem;
 }
 
+.channel-list {
+  min-height: 243px;
+}
+
 .pattern-tabs {
   flex-direction: row;
   flex-wrap: wrap;

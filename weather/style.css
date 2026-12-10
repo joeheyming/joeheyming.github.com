@@ -1203,13 +1203,13 @@ body {
  * ─────────────────────────────────────────────────────────────────── */
 
 .weather-app-header {
-  /* Leave the back button clear on desktop; on mobile, back button is
-     compact (~46px) so the squircle's left padding handles the rest. */
+  padding-top: 40px;
   padding-left: 0;
 }
 
 @media (min-width: 641px) {
   .weather-app-header {
+    padding-top: 0;
     padding-left: 110px;
   }
 }

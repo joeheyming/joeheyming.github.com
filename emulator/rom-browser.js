@@ -167,7 +167,7 @@ class RomBrowserElement extends HTMLElement {
           outline: 4px solid var(--accent-bright);
           outline-offset: 3px;
         }
-        .content-area { min-height: 8rem; }
+        .content-area { min-height: 100vh; }
         .error {
           display: flex;
           flex-direction: column;
@@ -1187,6 +1187,84 @@ class RomBrowserElement extends HTMLElement {
     this._paintRomWindow();
   }
 
+  _createRomTile(rom) {
+    const tile = document.createElement('div');
+    tile.className = 'rom-tile';
+    const romCard = document.createElement('button');
+    romCard.type = 'button';
+    romCard.className = 'rom-card';
+    const fullTitle = String(rom.title || '');
+    const parts = this._titleParts(fullTitle);
+    const title = this._escapeHtml(parts.name);
+    const variant = this._escapeHtml(parts.variant);
+    const description = this._escapeHtml(rom.description);
+    const size = this._escapeHtml(rom.size);
+    romCard.dataset.fullTitle = fullTitle;
+    const saved = this._resumeFor(rom);
+    if (fullTitle) romCard.setAttribute('aria-label', saved ? `Continue ${fullTitle}` : fullTitle);
+
+    const sameAsTitle =
+      rom.description === rom.title ||
+      (rom.title && String(rom.description || '').endsWith(`: ${rom.title}`));
+    romCard.innerHTML = `
+        <div class="rom-title">${title}</div>
+        ${variant ? `<div class="rom-variant">${variant}</div>` : ''}
+        ${sameAsTitle ? '' : `<div class="rom-info">${description}</div>`}
+        <div class="rom-size">${size}</div>
+      `;
+    const frame = document.createElement('div');
+    frame.className = 'rom-art-frame';
+    const art = this._romArt(rom, saved && saved.shot);
+    if (art) frame.appendChild(art);
+    // Every console gets a stand-in. Box art hides it once a URL loads;
+    // a miss (BIOS dumps, 404s) keeps the title on the card.
+    const placeholder = this._artPlaceholder(parts.name || fullTitle);
+    frame.appendChild(placeholder);
+    if (art) {
+      art.addEventListener('load', () => {
+        placeholder.hidden = true;
+      });
+    }
+    romCard.prepend(frame);
+    if (saved) {
+      const badge = document.createElement('div');
+      badge.className = 'rom-resume';
+      badge.textContent = 'Continue';
+      frame.after(badge);
+    }
+    romCard.addEventListener('click', () => this.loadRom(rom, { resume: !!saved }));
+    tile.appendChild(romCard);
+    if (!this.isTv && rom.downloadUrl) tile.appendChild(this._downloadControl(rom));
+    return tile;
+  }
+
+  _appendRomSlice(start, end) {
+    const roms = this._romWindow || [];
+    const slice = roms.slice(start, end);
+    const contentArea = this.shadowRoot.getElementById('contentArea');
+    const romGrid = contentArea && contentArea.querySelector('.rom-grid');
+    if (!romGrid || !slice.length) {
+      this._paintRomWindow();
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    slice.forEach((rom) => fragment.appendChild(this._createRomTile(rom)));
+    romGrid.appendChild(fragment);
+
+    const shownCount = Math.min(this._romShown, roms.length);
+    const more = contentArea.querySelector('[data-action="show-more"]');
+    if (shownCount < roms.length) {
+      if (more) more.textContent = `Show more (${shownCount} of ${roms.length})`;
+    } else if (more) {
+      more.remove();
+    }
+
+    if (window.heymingCounts && typeof window.heymingCounts.paintShadow === 'function') {
+      window.heymingCounts.paintShadow(this.shadowRoot);
+    }
+    this._markSavedRoms(slice);
+  }
+
   _paintRomWindow() {
     this._hideTitlePop();
     const prior = this._deepActive();
@@ -1204,55 +1282,7 @@ class RomBrowserElement extends HTMLElement {
     romGrid.className = 'rom-grid';
 
     shown.forEach((rom) => {
-      const tile = document.createElement('div');
-      tile.className = 'rom-tile';
-      const romCard = document.createElement('button');
-      romCard.type = 'button';
-      romCard.className = 'rom-card';
-      const fullTitle = String(rom.title || '');
-      const parts = this._titleParts(fullTitle);
-      const title = this._escapeHtml(parts.name);
-      const variant = this._escapeHtml(parts.variant);
-      const description = this._escapeHtml(rom.description);
-      const size = this._escapeHtml(rom.size);
-      romCard.dataset.fullTitle = fullTitle;
-      const saved = this._resumeFor(rom);
-      if (fullTitle)
-        romCard.setAttribute('aria-label', saved ? `Continue ${fullTitle}` : fullTitle);
-
-      const sameAsTitle =
-        rom.description === rom.title ||
-        (rom.title && String(rom.description || '').endsWith(`: ${rom.title}`));
-      romCard.innerHTML = `
-        <div class="rom-title">${title}</div>
-        ${variant ? `<div class="rom-variant">${variant}</div>` : ''}
-        ${sameAsTitle ? '' : `<div class="rom-info">${description}</div>`}
-        <div class="rom-size">${size}</div>
-      `;
-      const frame = document.createElement('div');
-      frame.className = 'rom-art-frame';
-      const art = this._romArt(rom, saved && saved.shot);
-      if (art) frame.appendChild(art);
-      // Every console gets a stand-in. Box art hides it once a URL loads;
-      // a miss (BIOS dumps, 404s) keeps the title on the card.
-      const placeholder = this._artPlaceholder(parts.name || fullTitle);
-      frame.appendChild(placeholder);
-      if (art) {
-        art.addEventListener('load', () => {
-          placeholder.hidden = true;
-        });
-      }
-      romCard.prepend(frame);
-      if (saved) {
-        const badge = document.createElement('div');
-        badge.className = 'rom-resume';
-        badge.textContent = 'Continue';
-        frame.after(badge);
-      }
-      romCard.addEventListener('click', () => this.loadRom(rom, { resume: !!saved }));
-      tile.appendChild(romCard);
-      if (!this.isTv && rom.downloadUrl) tile.appendChild(this._downloadControl(rom));
-      romGrid.appendChild(tile);
+      romGrid.appendChild(this._createRomTile(rom));
     });
 
     contentArea.innerHTML = '';
@@ -1265,8 +1295,9 @@ class RomBrowserElement extends HTMLElement {
       more.dataset.action = 'show-more';
       more.textContent = `Show more (${shown.length} of ${roms.length})`;
       more.addEventListener('click', () => {
+        const prev = this._romShown;
         this._romShown += ROM_PAGE_SIZE;
-        this._paintRomWindow();
+        this._appendRomSlice(prev, this._romShown);
       });
       contentArea.appendChild(more);
     }
@@ -1547,6 +1578,15 @@ class RomBrowserElement extends HTMLElement {
           restoreList();
         });
       }
+
+      // Let the browser paint the "Now loading" CRT before starting IndexedDB /
+      // network / WASM boot so the tap's INP closes on the visual feedback frame.
+      if (typeof window.afterNextPaint === 'function') {
+        await window.afterNextPaint();
+      } else if (typeof requestAnimationFrame === 'function') {
+        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+      }
+      if (controller.signal.aborted) return;
 
       const ia = this.iaClient;
       if (!ia) {

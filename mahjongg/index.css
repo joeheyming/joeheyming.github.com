@@ -53,6 +53,12 @@ select,
   gap: 4px;
 }
 
+@media (max-height: 500px) {
+  .page-header {
+    padding-left: 120px;
+  }
+}
+
 .title-row {
   display: flex;
   align-items: flex-end;

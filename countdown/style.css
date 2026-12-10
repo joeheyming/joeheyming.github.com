@@ -146,9 +146,13 @@ body.rtl {
 }
 
 @media (max-width: 768px) {
+  .container {
+    justify-content: flex-start;
+  }
   .header {
     margin-left: 20px;
     margin-right: 20px;
+    padding-top: 48px;
   }
 }
 
@@ -744,7 +748,7 @@ body.fullscreen-mode .locale-selector-wrapper {
 
 /* Timer Display Container */
 .timer-display-container {
-  min-height: 140px;
+  min-height: 228px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -793,6 +797,12 @@ body.fullscreen-mode .locale-selector-wrapper {
 @media (max-width: 480px) {
   .celebration-video-section celebration-video-selector {
     max-width: 100%;
+  }
+
+  /* Saved or long event names wrap to two lines after JS runs. Reserve that height
+     up front so the date and timer below do not jump. */
+  .event-name {
+    min-height: 2.4em;
   }
 }
 

@@ -223,4 +223,30 @@ describe('StepMania popular list', () => {
     assert.ok(popular > 0);
     assert.ok(popular < html.indexOf('sm-home-lists'), 'popular still leads the home screen');
   });
+
+  it('marks #sm-micro as is-home in initial HTML and does not reserve a box for hidden difficulty-selector', () => {
+    const html = read('stepmania/index.html');
+    assert.match(html, /id="sm-micro"\s+class="[^"]*\bis-home\b/);
+    const css = read('stepmania/css/screen.css');
+    assert.doesNotMatch(css, /difficulty-selector:not\(:defined\)/);
+  });
+});
+
+describe('DOOM flavor picker', () => {
+  it('mounts flavor cards immediately after #flavorPicker before #flavorPickerSwitcher parses', () => {
+    const html = read('doom/index.html');
+    const pickerEnd = html.indexOf('</section>', html.indexOf('id="flavorPicker"'));
+    const mountCall = html.indexOf('DoomFlavors.mount(document)', pickerEnd);
+    const switcher = html.indexOf('id="flavorPickerSwitcher"');
+    assert.ok(pickerEnd > 0 && mountCall > pickerEnd && mountCall < switcher);
+  });
+});
+
+describe('emulator late single-thread notice', () => {
+  it('does not grow .boot-card-header when the notice arrives after first paint', () => {
+    const js = read('emulator/launch.js');
+    const fn = js.match(/function ensureSingleThreadNotice\(\)\s*\{[\s\S]*?\n {2}\}/);
+    assert.ok(fn, 'ensureSingleThreadNotice exists');
+    assert.match(fn[0], /bootCard\.querySelector\('\.controls-panel'\)/);
+  });
 });

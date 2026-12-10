@@ -69,6 +69,13 @@
       .stock-title-area {
         padding-left: 7.5rem !important;
       }
+      /* Range and chart buttons are filled in by JS. Reserve the wrapped toolbar height
+         on phones so the chart below does not jump when they appear. */
+      @media (max-width: 640px) {
+        #toolbar {
+          min-height: 198px;
+        }
+      }
     </style>
 
     <!-- proxy.js must load BEFORE the app module so window.proxyService is ready. -->

@@ -661,6 +661,8 @@ select {
   grid-template-rows: repeat(var(--rows), var(--cell-size));
   gap: 1px;
   width: max-content;
+  min-width: calc(11 * var(--cell-size) + 20px);
+  min-height: calc(9 * var(--cell-size) + 18px);
   padding: 5px;
   touch-action: none;
   user-select: none;
@@ -863,6 +865,7 @@ select {
 }
 
 .validation-summary {
+  min-height: 2.25rem;
   color: var(--text);
   font-size: 0.8rem;
   line-height: 1.45;
@@ -1010,7 +1013,8 @@ kbd {
   }
 
   .grid-shell {
-    min-height: 330px;
+    min-height: 340px;
+    max-height: min(65dvh, 520px);
     place-items: start center;
   }
 
@@ -1026,7 +1030,7 @@ kbd {
   .tool-dock {
     grid-template-columns: 1fr;
     gap: 0.55rem;
-    min-height: 154px;
+    min-height: 200px;
     padding: 0.65rem 0.75rem;
   }
 

@@ -208,8 +208,8 @@ body {
 .page-title {
   position: fixed;
   top: 0;
-  left: 0;
-  right: 0;
+  left: 104px;
+  right: 104px;
   margin: 0;
   padding: 4px 8px;
   font-family: 'Hack', 'Courier New', Courier, ui-monospace, monospace;

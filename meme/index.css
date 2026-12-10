@@ -793,6 +793,7 @@ input[type='number']:focus {
 
   .template-grid {
     grid-template-columns: repeat(4, 1fr);
+    min-height: 220px;
   }
 
   .topbar {
