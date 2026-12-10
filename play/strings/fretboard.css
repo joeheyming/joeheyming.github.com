@@ -76,6 +76,7 @@
   --fret-count: 19;
 
   width: min(100%, 1100px);
+  min-height: 215px;
   background: radial-gradient(
       circle at 30% 30%,
       color-mix(in srgb, var(--strings-amber-deep, #b45309) 18%, transparent),

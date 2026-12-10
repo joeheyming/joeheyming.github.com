@@ -613,6 +613,9 @@
            and starts the boot. Cards are usable immediately; uzdoom.js
            loads after the click paints, not while the picker is idle. -->
       <section id="flavorPicker" aria-label="Pick a flavor of DOOM"></section>
+      <script>
+        if (window.DoomFlavors) window.DoomFlavors.mount(document);
+      </script>
 
       <!-- Shown only after a flavor fails to prime. Filled by next-apps.js.
            Kept outside the flavor cards because those cards are buttons

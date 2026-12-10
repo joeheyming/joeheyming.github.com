@@ -233,6 +233,8 @@ body {
 .game-board {
   display: grid;
   gap: 0;
+  min-width: min(320px, calc(100vw - 48px));
+  min-height: min(320px, calc(100vw - 48px));
   background: var(--surface);
   border: 3px solid;
   border-color: var(--shadow-dark) var(--highlight) var(--highlight) var(--shadow-dark);
@@ -542,7 +544,7 @@ body {
 
 @media (max-width: 600px) {
   body {
-    padding: 8px;
+    padding: 52px 8px 8px;
   }
 
   .game-wrapper {

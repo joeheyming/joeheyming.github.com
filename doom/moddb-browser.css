@@ -40,7 +40,7 @@ body.moddb-open #flavorPickerSwitcher {
   justify-content: space-between;
   align-items: center;
   border-bottom: 1px solid var(--border);
-  padding-bottom: 10px;
+  padding: 0 0 10px 100px;
 }
 .moddb-title {
   display: flex;

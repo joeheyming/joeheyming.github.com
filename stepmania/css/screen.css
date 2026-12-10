@@ -517,10 +517,11 @@ body {
   }
 }
 
-/* Reserve space before custom elements upgrade (CLS). */
+/* Reserve space before custom elements upgrade (CLS).
+ * difficulty-selector starts hidden until a song loads, so leave it at 0px
+ * until defined instead of reserving a box that collapses on upgrade. */
 zenius-browser:not(:defined),
 feedback-button:not(:defined),
-difficulty-selector:not(:defined),
 share-button:not(:defined) {
   display: inline-block;
   min-width: 6.5rem;

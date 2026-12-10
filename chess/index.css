@@ -124,6 +124,7 @@ button.ghost {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   width: min(100%, 34rem);
+  aspect-ratio: 1;
   margin-top: 0.6rem;
   border-radius: 8px;
   overflow: hidden;

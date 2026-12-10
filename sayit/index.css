@@ -71,6 +71,21 @@ body {
   box-sizing: border-box;
 }
 
+@media (max-width: 640px) {
+  body {
+    padding-top: max(56px, env(safe-area-inset-top, 0px));
+  }
+  .header {
+    margin-top: 40px;
+  }
+}
+
+@media (max-height: 500px) {
+  .header {
+    padding-left: 120px;
+  }
+}
+
 /* Panels inside sayit are brand-dark cards. Anchor a light text color so
  * paragraphs read on the dark --surface-1 the cards below establish. The
  * #drawingCanvas is the only intentionally-white surface (Tesseract reads

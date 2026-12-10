@@ -859,6 +859,12 @@ body {
 
 /* Narrow viewports: wrap the toolbar so nav + path + actions stack instead
  * of forcing horizontal document scroll (e.g. 320px phones). */
+@media (max-height: 500px) {
+  #toolbar {
+    padding-left: 120px;
+  }
+}
+
 @media (max-width: 640px) {
   #file-manager {
     grid-template-rows: auto 1fr 28px;
@@ -877,7 +883,7 @@ body {
     flex-wrap: wrap;
     height: auto;
     min-height: 48px;
-    padding: 6px 8px;
+    padding: 6px 8px 6px 104px;
     gap: 4px;
   }
 

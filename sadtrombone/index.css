@@ -555,6 +555,12 @@ body {
   border-radius: 50%;
 }
 
+@media (max-width: 640px) {
+  .title {
+    margin-top: 48px;
+  }
+}
+
 @media (max-height: 700px) {
   body {
     justify-content: flex-start;

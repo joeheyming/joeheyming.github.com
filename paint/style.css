@@ -1369,13 +1369,21 @@ input[type='file'].hidden-file {
     font-size: 12px;
   }
   .menu-bar {
-    padding-left: 100px;
+    height: auto;
+    min-height: var(--menu-bar-h);
+    flex-wrap: wrap;
+    padding: 4px 72px 4px 100px;
+  }
+  .menu-bar-btn {
+    padding: 0 6px;
+    font-size: 12px;
   }
   .doc-tab {
     padding-left: 100px;
   }
   .options-bar {
     padding-left: 100px;
+    min-height: 96px;
   }
 }
 

@@ -427,18 +427,30 @@
       </p>`;
   }
 
-  /** Isolation may arrive after the list is already on screen. */
+  /**
+   * Isolation may arrive after the list is already on screen. Place a late
+   * notice inside the collapsed controls drawer rather than growing
+   * .boot-card-header above the scroll viewport (which shifts the whole
+   * game list down on mobile — CLS).
+   */
   function ensureSingleThreadNotice() {
     if (!singleThreadMode) return;
-    const header = document.querySelector('#boot-card .boot-card-header');
-    if (!header || header.querySelector('[data-single-thread]')) return;
+    const bootCard = document.getElementById('boot-card');
+    if (!bootCard || bootCard.querySelector('[data-single-thread]')) return;
+    const panel = bootCard.querySelector('.controls-panel');
+    const target = panel || bootCard.querySelector('.boot-card-header');
+    if (!target) return;
     const wrap = document.createElement('div');
     wrap.innerHTML = singleThreadNoticeHtml();
     const node = wrap.firstElementChild;
     if (!node) return;
-    const banner = header.querySelector('#leanbackBanner');
-    if (banner) header.insertBefore(node, banner.nextSibling);
-    else header.insertBefore(node, header.children[1] || null);
+    if (panel) {
+      panel.prepend(node);
+      return;
+    }
+    const banner = target.querySelector('#leanbackBanner');
+    if (banner) target.insertBefore(node, banner.nextSibling);
+    else target.insertBefore(node, target.children[1] || null);
   }
 
   /** One in-flight wait. The list never blocks on it. */

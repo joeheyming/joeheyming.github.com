@@ -947,7 +947,7 @@ export function applyCounts(doc, counts, env) {
     paintEmulatorList(
       doc,
       parent,
-      host,
+      null,
       'play-top-console',
       'Start a game',
       games,
@@ -1026,11 +1026,16 @@ const STYLE = `
   color: var(--text-dim, var(--dim, var(--text-2, #8a8175)));
 }
 .picker-tile .play-count,
-.flavor-card .play-count,
 .tv-show-meta .play-count,
 .tv-ep-meta .play-count,
 .rom-card .play-count {
   margin-top: 4px;
+}
+.flavor-card .play-count {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  margin-top: 0;
 }
 .play-top {
   margin: 16px 0;

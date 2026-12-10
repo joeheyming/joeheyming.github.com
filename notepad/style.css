@@ -55,6 +55,16 @@ body {
   box-shadow: 0 12px 32px color-mix(in srgb, var(--pure-black) 35%, transparent);
 }
 
+.notepad-paper:not(:has(> .ql-toolbar)) {
+  padding-top: 84px;
+}
+
+@media (min-width: 641px) {
+  .notepad-paper:not(:has(> .ql-toolbar)) {
+    padding-top: 44px;
+  }
+}
+
 #editor {
   flex: 1;
   display: flex;

@@ -413,62 +413,103 @@ function removeRampsTouching(...points) {
   return level.ramps.length !== previousLength;
 }
 
+function syncCell(cell, x, y) {
+  const tile = level.map[y][x];
+  const groupIndex = tile === TILE.TELEPORT ? teleportGroupAt(x, y) : -1;
+  const cellHeight = level.heights[y][x];
+  const ramp = rampAtOrigin(x, y);
+  const rampDir = ramp ? ramp.dir : '';
+  const activeGroup = groupIndex >= 0 ? String(groupIndex === selectedTeleportGroup) : '';
+  const teleportColor = groupIndex >= 0 ? TELEPORT_COLORS[groupIndex % TELEPORT_COLORS.length] : '';
+
+  if (
+    cell.dataset.tile === String(tile) &&
+    cell.dataset.height === String(cellHeight) &&
+    (cell.dataset.rampDir || '') === rampDir &&
+    (cell.dataset.activeGroup || '') === activeGroup &&
+    (cell.dataset.teleportColor || '') === teleportColor
+  ) {
+    return;
+  }
+
+  const tileName = TILE_OPTIONS.find((option) => option.value === tile)?.label || 'Unknown';
+  const elevationName = cellHeight === 1 ? 'upper level' : 'ground level';
+  cell.dataset.tile = String(tile);
+  cell.dataset.height = String(cellHeight);
+  cell.classList.toggle('is-upper', cellHeight === 1);
+  cell.setAttribute(
+    'aria-label',
+    `Column ${x + 1}, row ${y + 1}: ${tileName}, ${elevationName}${
+      ramp ? `, ramp ${ramp.dir}` : ''
+    }`
+  );
+
+  cell.replaceChildren();
+  if (cellHeight === 1) {
+    const marker = document.createElement('span');
+    marker.className = 'upper-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    marker.textContent = '▲';
+    cell.append(marker);
+  }
+  if (ramp) {
+    const marker = document.createElement('span');
+    marker.className = 'ramp-marker';
+    marker.dataset.direction = ramp.dir;
+    marker.setAttribute('aria-hidden', 'true');
+    marker.textContent = ELEVATION_OPTIONS.find(
+      (option) => option.value === `ramp-${ramp.dir}`
+    )?.glyph;
+    cell.dataset.rampDir = ramp.dir;
+    cell.append(marker);
+  } else {
+    delete cell.dataset.rampDir;
+  }
+  if (groupIndex >= 0) {
+    cell.style.setProperty('--teleport-color', teleportColor);
+    cell.dataset.teleportColor = teleportColor;
+    cell.dataset.activeGroup = activeGroup;
+  } else {
+    cell.style.removeProperty('--teleport-color');
+    delete cell.dataset.teleportColor;
+    delete cell.dataset.activeGroup;
+  }
+}
+
 function renderGrid() {
   const height = level.map.length;
   const width = level.map[0].length;
-  const fragment = document.createDocumentFragment();
   elements.grid.style.setProperty('--columns', width);
   elements.grid.style.setProperty('--rows', height);
 
-  level.map.forEach((row, y) => {
-    row.forEach((tile, x) => {
+  if (
+    elements.grid.childElementCount === width * height &&
+    Number(elements.grid.dataset.width) === width &&
+    Number(elements.grid.dataset.height) === height
+  ) {
+    const cells = elements.grid.children;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        syncCell(cells[y * width + x], x, y);
+      }
+    }
+    return;
+  }
+
+  elements.grid.dataset.width = String(width);
+  elements.grid.dataset.height = String(height);
+  const fragment = document.createDocumentFragment();
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
       const cell = document.createElement('div');
-      const groupIndex = tile === TILE.TELEPORT ? teleportGroupAt(x, y) : -1;
-      const tileName = TILE_OPTIONS.find((option) => option.value === tile)?.label || 'Unknown';
-      const cellHeight = level.heights[y][x];
-      const ramp = rampAtOrigin(x, y);
-      const elevationName = cellHeight === 1 ? 'upper level' : 'ground level';
       cell.className = 'cell';
       cell.dataset.x = String(x);
       cell.dataset.y = String(y);
-      cell.dataset.tile = String(tile);
-      cell.dataset.height = String(cellHeight);
-      if (cellHeight === 1) cell.classList.add('is-upper');
       cell.setAttribute('role', 'gridcell');
-      cell.setAttribute(
-        'aria-label',
-        `Column ${x + 1}, row ${y + 1}: ${tileName}, ${elevationName}${
-          ramp ? `, ramp ${ramp.dir}` : ''
-        }`
-      );
-      if (cellHeight === 1) {
-        const marker = document.createElement('span');
-        marker.className = 'upper-marker';
-        marker.setAttribute('aria-hidden', 'true');
-        marker.textContent = '▲';
-        cell.append(marker);
-      }
-      if (ramp) {
-        const marker = document.createElement('span');
-        marker.className = 'ramp-marker';
-        marker.dataset.direction = ramp.dir;
-        marker.setAttribute('aria-hidden', 'true');
-        marker.textContent = ELEVATION_OPTIONS.find(
-          (option) => option.value === `ramp-${ramp.dir}`
-        )?.glyph;
-        cell.dataset.rampDir = ramp.dir;
-        cell.append(marker);
-      }
-      if (groupIndex >= 0) {
-        cell.style.setProperty(
-          '--teleport-color',
-          TELEPORT_COLORS[groupIndex % TELEPORT_COLORS.length]
-        );
-        cell.dataset.activeGroup = String(groupIndex === selectedTeleportGroup);
-      }
+      syncCell(cell, x, y);
       fragment.append(cell);
-    });
-  });
+    }
+  }
   elements.grid.replaceChildren(fragment);
 }
 
@@ -650,8 +691,7 @@ function paintFromPointer(event) {
   lastPaintedKey = key;
   if (paintTile(point.x, point.y)) {
     renderGrid();
-    renderTeleportGroups();
-    renderValidation();
+    if (selectedTile === TILE.TELEPORT) renderTeleportGroups();
   }
   elements.cursorPosition.textContent = `Column ${point.x + 1}, row ${point.y + 1}`;
 }
