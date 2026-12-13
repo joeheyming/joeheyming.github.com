@@ -128,7 +128,10 @@
    */
   function applyVideoDefaults(options, nav) {
     const next = Object.assign({}, options);
-    if (prefersLightVideo(nav)) next['video-smoothing'] = 'disabled';
+    // The Bravia shell is a WebView on a slow SoC. Smoothing is a per-frame
+    // filter, so drop it there whatever the reported core count says.
+    const onTvShell = typeof window !== 'undefined' && window.__WATCH_TV__ === true;
+    if (prefersLightVideo(nav) || onTvShell) next['video-smoothing'] = 'disabled';
     return next;
   }
 
