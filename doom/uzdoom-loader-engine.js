@@ -290,6 +290,8 @@ export function installUzdomLoaderEngine(ctx) {
           // double-move once a pad is connected.
           'bind j "+jump"\n' +
           'bind [ "weapprev"\n' +
+          'bind pgup "+lookup"\n' +
+          'bind pgdn "+lookdown"\n' +
           'use_joystick 0\n' +
           // Keep a long engine tick from triggering an uncapped burst of
           // catch-up work in the next Emscripten main-loop turn. That burst
