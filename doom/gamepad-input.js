@@ -46,6 +46,8 @@ const EXTRA_BINDINGS = {
   // to +forward / +back. Look stays on the right stick.
   moveForward: { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
   moveBack: { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
+  lookUp: { key: 'PageUp', code: 'PageUp', keyCode: 33 },
+  lookDown: { key: 'PageDown', code: 'PageDown', keyCode: 34 },
   map: { key: 'Tab', code: 'Tab', keyCode: 9 }
 };
 
@@ -147,6 +149,11 @@ function sendKey(type, binding) {
   window.dispatchEvent(new KeyboardEvent(type, init));
 }
 
+function isPointerLocked() {
+  var canvas = eventCanvas();
+  return !!(document.pointerLockElement && document.pointerLockElement === canvas);
+}
+
 function sendLook(dx, dy) {
   if (!dx && !dy) return;
   var event = new MouseEvent('mousemove', {
@@ -194,8 +201,20 @@ function handleFrame(pad) {
     releaseAll();
   } else {
     var mapped = actionsFromPad(pad);
-    syncKeys(mapped.keys);
-    sendLook(mapped.lookX, mapped.lookY);
+    if (isPointerLocked()) {
+      syncKeys(mapped.keys);
+      sendLook(mapped.lookX, mapped.lookY);
+    } else {
+      // Without pointer lock (Android TV, touch, unlocked canvas), SDL2
+      // clamps absolute clientX to the canvas bounds, so synthetic mousemove
+      // stops turning as soon as the fake cursor hits an edge. Drive the
+      // engine's +left/+right/+lookup/+lookdown keys instead.
+      if (mapped.lookX < 0) mapped.keys.add('turnL');
+      else if (mapped.lookX > 0) mapped.keys.add('turnR');
+      if (mapped.lookY < 0) mapped.keys.add('lookUp');
+      else if (mapped.lookY > 0) mapped.keys.add('lookDown');
+      syncKeys(mapped.keys);
+    }
   }
 }
 
