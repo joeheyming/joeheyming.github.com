@@ -7,11 +7,99 @@
 import { once } from '../shared/lazy.js';
 
 export const QUICK_EMOJI = ['👍', '👎', '❤️', '😂', '🎉', '🤔'];
+/** @type {Record<string, string>} */
+export const QUICK_EMOJI_NAMES = {
+  '👍': 'thumbs up',
+  '👎': 'thumbs down',
+  '❤️': 'red heart',
+  '😂': 'face with tears of joy',
+  '🎉': 'party popper',
+  '🤔': 'thinking face'
+};
 /** Search, frequently used, and category tabs: emoji-picker-element, defines <emoji-picker>. */
 export const EMOJI_PICKER_URL = 'https://cdn.jsdelivr.net/npm/emoji-picker-element@1.30.0/index.js';
 /** The picker's own default is a `^1` range; pin the data too. */
 export const EMOJI_DATA_URL =
   'https://cdn.jsdelivr.net/npm/emoji-picker-element-data@1.9.0/en/emojibase/data.json';
+
+/** @param {string} emoji */
+function emojiNameKey(emoji) {
+  return emoji.trim().replace(/\uFE0F/g, '');
+}
+
+/** @type {Map<string, string>} */
+const emojiNames = new Map(
+  Object.entries(QUICK_EMOJI_NAMES).map(([emoji, name]) => [emojiNameKey(emoji), name])
+);
+
+/**
+ * Look up a known emoji name synchronously (quick emoji or already-loaded data).
+ * @param {string} emoji
+ * @returns {string|null}
+ */
+export function getEmojiName(emoji) {
+  return emojiNames.get(emojiNameKey(emoji)) || null;
+}
+
+/**
+ * Index emojibase-format records (`{ emoji, annotation, skins }`) into the
+ * shared emoji name map.
+ * @param {unknown} data
+ */
+export function indexEmojiData(data) {
+  if (!Array.isArray(data)) return emojiNames;
+  for (const item of data) {
+    if (!item || typeof item !== 'object') continue;
+    const record = /** @type {{ emoji?: unknown, annotation?: unknown, skins?: unknown }} */ (item);
+    if (typeof record.annotation !== 'string' || !record.annotation) continue;
+    if (typeof record.emoji === 'string' && record.emoji) {
+      emojiNames.set(emojiNameKey(record.emoji), record.annotation);
+    }
+    if (Array.isArray(record.skins)) {
+      for (const skin of record.skins) {
+        if (skin && typeof skin === 'object' && typeof skin.emoji === 'string' && skin.emoji) {
+          emojiNames.set(emojiNameKey(skin.emoji), record.annotation);
+        }
+      }
+    }
+  }
+  return emojiNames;
+}
+
+/**
+ * Lazily fetch the pinned emojibase dataset and populate the name lookup map.
+ * Uses `once` so a failed fetch retries on the next call.
+ */
+export const loadEmojiNames = once(async () => {
+  const response = await fetch(EMOJI_DATA_URL);
+  if (!response.ok) throw new Error(`Emoji data ${response.status}`);
+  return indexEmojiData(await response.json());
+});
+
+/**
+ * Attach a hover/focus tooltip (`data-tooltip`) with the emoji's name. Quick
+ * emoji get their tooltip immediately; any other emoji loads the pinned
+ * dataset once and populates `data-tooltip` as soon as it resolves.
+ * @param {HTMLElement} element
+ * @param {string} emoji
+ * @param {() => Promise<Map<string, string>>} [loader]
+ */
+export function applyEmojiTooltip(element, emoji, loader = loadEmojiNames) {
+  const known = getEmojiName(emoji);
+  if (known) {
+    element.dataset.tooltip = known;
+    return;
+  }
+  loader().then(
+    (map) => {
+      const name = map.get(emojiNameKey(emoji)) || getEmojiName(emoji);
+      if (name && !element.dataset.tooltip) element.dataset.tooltip = name;
+    },
+    () => {
+      /* non-critical: leave tooltip unset if offline */
+    }
+  );
+}
 export const MAX_EMOJI_UNITS = 16;
 export const MAX_DISTINCT_REACTIONS = 12;
 export const MAX_RECENT_REACT_IDS = 40;
@@ -55,7 +143,8 @@ export const loadEmojiPicker = once(() => import(EMOJI_PICKER_URL));
  *   setOpen: (open: boolean) => void,
  *   onPick: (emoji: string) => void,
  *   setStatus: (msg: string, isError?: boolean) => void,
- *   loadPicker?: () => Promise<unknown>
+ *   loadPicker?: () => Promise<unknown>,
+ *   loadEmojiNames?: () => Promise<Map<string, string>>
  * }} opts
  */
 export function appendEmojiPicker(quick, tray, opts) {
@@ -95,8 +184,130 @@ export function appendEmojiPicker(quick, tray, opts) {
     picker.addEventListener(type, (event) => event.stopPropagation());
   }
   tray.append(picker);
+  attachPickerTooltips(picker, opts.loadEmojiNames);
   if (opts.float) floatPicker(picker, more, () => opts.setOpen(false));
   else focusPickerSearch(picker);
+}
+
+/**
+ * Show an instant, clamped hover/focus tooltip for every emoji button inside
+ * `<emoji-picker>`'s shadow root, using the emojibase annotation name.
+ * @param {HTMLElement} picker
+ * @param {() => Promise<Map<string, string>>} [loader]
+ */
+function attachPickerTooltips(picker, loader = loadEmojiNames) {
+  const setup = () => {
+    const root = picker.shadowRoot;
+    if (!root || root.querySelector('.heyming-emoji-tip')) return Boolean(root);
+
+    const style = document.createElement('style');
+    style.textContent = `
+      :host { position: relative; }
+      .heyming-emoji-tip {
+        position: absolute;
+        top: 0;
+        left: 0;
+        pointer-events: none;
+        padding: 3px 7px;
+        border-radius: 5px;
+        background: rgba(12, 14, 18, 0.94);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #f8fafc;
+        font: 500 11px/1.2 system-ui, -apple-system, sans-serif;
+        white-space: nowrap;
+        z-index: 9999;
+        opacity: 0;
+        transition: opacity 0.1s ease;
+      }
+      .heyming-emoji-tip[data-visible='true'] {
+        opacity: 1;
+      }
+    `;
+    const tip = document.createElement('div');
+    tip.className = 'heyming-emoji-tip';
+    tip.setAttribute('aria-hidden', 'true');
+    root.append(style, tip);
+
+    loader().catch(() => {
+      /* non-critical: falls back to aria-label/title */
+    });
+
+    /** @param {HTMLElement} button */
+    const labelFor = (button) => {
+      const glyph = button.textContent?.trim() || '';
+      const fromData = glyph ? getEmojiName(glyph) : null;
+      if (fromData) return fromData;
+      const raw = (button.getAttribute('title') || button.getAttribute('aria-label') || '').trim();
+      if (!raw) return '';
+      return raw.split(',')[0].trim();
+    };
+
+    /** @param {HTMLElement} button */
+    const show = (button) => {
+      const text = labelFor(button);
+      if (!text) return hide();
+      tip.textContent = text;
+      tip.dataset.visible = 'true';
+      const hostRect = picker.getBoundingClientRect();
+      const btnRect = button.getBoundingClientRect();
+      const tipW = tip.offsetWidth || 80;
+      const tipH = tip.offsetHeight || 20;
+      const pad = 4;
+      const rawLeft = btnRect.left - hostRect.left + btnRect.width / 2 - tipW / 2;
+      const left = Math.max(pad, Math.min(rawLeft, hostRect.width - tipW - pad));
+      let top = btnRect.top - hostRect.top - tipH - 6;
+      if (top < pad) top = btnRect.bottom - hostRect.top + 6;
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+    };
+
+    const hide = () => {
+      tip.dataset.visible = 'false';
+    };
+
+    /** @param {Event} event */
+    const onEnter = (event) => {
+      const target = event.target;
+      const button =
+        target && typeof (/** @type {Element} */ (target).closest) === 'function'
+          ? /** @type {HTMLElement|null} */ (
+              /** @type {Element} */ (target).closest('button.emoji')
+            )
+          : null;
+      if (button) show(button);
+    };
+
+    /** @param {Event} event */
+    const onLeave = (event) => {
+      const related = /** @type {MouseEvent|FocusEvent} */ (event).relatedTarget;
+      if (
+        related &&
+        typeof (/** @type {Element} */ (related).closest) === 'function' &&
+        /** @type {Element} */ (related).closest('button.emoji')
+      ) {
+        return;
+      }
+      hide();
+    };
+
+    root.addEventListener('pointerover', onEnter);
+    root.addEventListener('focusin', onEnter);
+    root.addEventListener('pointerout', onLeave);
+    root.addEventListener('focusout', onLeave);
+    root.addEventListener('scroll', hide, true);
+    return true;
+  };
+
+  if (setup()) return;
+  queueMicrotask(() => {
+    if (setup() || !picker.isConnected) return;
+    const frame = document.defaultView?.requestAnimationFrame;
+    if (typeof frame === 'function') {
+      frame(() => {
+        if (picker.isConnected) setup();
+      });
+    }
+  });
 }
 
 const PICKER_GAP = 6;
@@ -288,7 +499,8 @@ export function recentReactIdsFromMetadata(metadata) {
  *   submit: (message: { targetId: string, emoji: string, delta: 1|-1, reactId: string }) => Promise<void>,
  *   setStatus: (msg: string, isError?: boolean) => void,
  *   onChange: () => void,
- *   loadEmojiPicker?: () => Promise<unknown>
+ *   loadEmojiPicker?: () => Promise<unknown>,
+ *   loadEmojiNames?: () => Promise<Map<string, string>>
  * }} ReactionDeps
  */
 
@@ -507,6 +719,7 @@ export function createReactions(deps) {
     if (isPending(post, emoji)) chip.classList.add('is-pending');
     chip.setAttribute('aria-pressed', mineHas(post.id, emoji) ? 'true' : 'false');
     chip.setAttribute('aria-label', `${emoji} ${count}`);
+    applyEmojiTooltip(chip, emoji, deps.loadEmojiNames);
 
     const glyph = document.createElement('span');
     glyph.className = 'react-chip-emoji';
@@ -537,6 +750,7 @@ export function createReactions(deps) {
       if (mineHas(post.id, emoji)) button.classList.add('is-mine');
       button.textContent = emoji;
       button.setAttribute('aria-label', `React with ${emoji}`);
+      applyEmojiTooltip(button, emoji, deps.loadEmojiNames);
       button.addEventListener('click', () => {
         void react(post, emoji);
       });
@@ -558,7 +772,8 @@ export function createReactions(deps) {
         void react(post, emoji);
       },
       setStatus: deps.setStatus,
-      loadPicker: deps.loadEmojiPicker
+      loadPicker: deps.loadEmojiPicker,
+      loadEmojiNames: deps.loadEmojiNames
     });
     return tray;
   }

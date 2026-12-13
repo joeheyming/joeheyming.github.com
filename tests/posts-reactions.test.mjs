@@ -6,6 +6,8 @@ import {
   EMOJI_PICKER_URL,
   QUICK_EMOJI,
   createReactions,
+  getEmojiName,
+  indexEmojiData,
   isReactionEmoji,
   reactionTotal
 } from '../posts/reactions.js';
@@ -246,4 +248,88 @@ test('a picker that fails to load says so and can be tried again', async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.ok(state.bar?.querySelector('emoji-picker'));
   console.error = previousError;
+});
+
+test('reaction chips and quick buttons show emoji name tooltips', async () => {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+    url: 'https://posts.test/'
+  });
+  globalThis.document = dom.window.document;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.localStorage = dom.window.localStorage;
+  localStorage.clear();
+
+  let loads = 0;
+  const post = { id: 'post-tip', reactions: { '👍': 2, '🔥': 1 } };
+  const api = createReactions({
+    submit: async () => {},
+    setStatus: () => {},
+    onChange: () => {
+      const next = api.renderBar(post);
+      bar.replaceWith(next);
+      bar = next;
+    },
+    loadEmojiNames: async () => {
+      loads += 1;
+      return new Map([['🔥', 'fire']]);
+    }
+  });
+
+  let bar = api.renderBar(post);
+  document.body.append(bar);
+
+  const chips = [...bar.querySelectorAll('.react-chip')];
+  assert.equal(chips[0].dataset.tooltip, 'thumbs up');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(loads, 1);
+  assert.equal(chips[1].dataset.tooltip, 'fire');
+
+  bar
+    .querySelector('.react-add')
+    ?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  const quickTitles = [...bar.querySelectorAll('.react-quick-btn')].map(
+    (btn) => btn.dataset.tooltip
+  );
+  assert.deepEqual(quickTitles, [
+    'thumbs up',
+    'thumbs down',
+    'red heart',
+    'face with tears of joy',
+    'party popper',
+    'thinking face'
+  ]);
+});
+
+test('emoji-picker shadow buttons show a hover tooltip with the emoji name', async () => {
+  const { dom, state, click } = mountBar({ loadEmojiPicker: definePicker });
+  click('.react-add');
+  click('.react-more');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  const picker = state.bar?.querySelector('emoji-picker');
+  assert.ok(picker?.shadowRoot);
+  const emojiBtn = dom.window.document.createElement('button');
+  emojiBtn.className = 'emoji';
+  emojiBtn.textContent = '📉';
+  emojiBtn.setAttribute('aria-label', 'chart decreasing, 📉');
+  picker.shadowRoot.append(emojiBtn);
+
+  emojiBtn.dispatchEvent(new dom.window.Event('pointerover', { bubbles: true }));
+  const tip = picker.shadowRoot.querySelector('.heyming-emoji-tip');
+  assert.ok(tip);
+  assert.equal(tip.textContent, 'chart decreasing');
+  assert.equal(tip.getAttribute('data-visible'), 'true');
+
+  emojiBtn.dispatchEvent(new dom.window.Event('pointerout', { bubbles: true }));
+  assert.equal(tip.getAttribute('data-visible'), 'false');
+});
+
+test('indexEmojiData reads emojibase emoji and skins entries', () => {
+  indexEmojiData([
+    { emoji: '📉', annotation: 'chart decreasing' },
+    { emoji: '👋', annotation: 'waving hand', skins: [{ emoji: '👋🏽', tone: 3 }] }
+  ]);
+  assert.equal(getEmojiName('📉'), 'chart decreasing');
+  assert.equal(getEmojiName('👋'), 'waving hand');
+  assert.equal(getEmojiName('👋🏽'), 'waving hand');
 });

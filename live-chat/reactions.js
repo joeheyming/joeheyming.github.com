@@ -14,6 +14,7 @@ import {
   MAX_DISTINCT_REACTIONS,
   MAX_RECENT_REACT_IDS,
   appendEmojiPicker,
+  applyEmojiTooltip,
   formatReactionCount,
   isReactId,
   isReactionEmoji,
@@ -206,7 +207,8 @@ export function seenReactIds(messages) {
  *   setStatus: (msg: string, isError?: boolean) => void,
  *   onChange: () => void,
  *   foldLocally?: boolean,
- *   loadEmojiPicker?: () => Promise<unknown>
+ *   loadEmojiPicker?: () => Promise<unknown>,
+ *   loadEmojiNames?: () => Promise<Map<string, string>>
  * }} ChatReactionDeps
  */
 
@@ -434,6 +436,7 @@ export function createChatReactions(deps) {
     if (isPending(message, emoji)) chip.classList.add('is-pending');
     chip.setAttribute('aria-pressed', mineHas(message.id, emoji) ? 'true' : 'false');
     chip.setAttribute('aria-label', `${emoji} ${count}`);
+    applyEmojiTooltip(chip, emoji, deps.loadEmojiNames);
 
     const glyph = document.createElement('span');
     glyph.className = 'live-chat__react-emoji';
@@ -464,6 +467,7 @@ export function createChatReactions(deps) {
       if (mineHas(message.id, emoji)) button.classList.add('is-mine');
       button.textContent = emoji;
       button.setAttribute('aria-label', `React with ${emoji}`);
+      applyEmojiTooltip(button, emoji, deps.loadEmojiNames);
       button.addEventListener('click', () => {
         void react(message, emoji);
       });
@@ -485,7 +489,8 @@ export function createChatReactions(deps) {
         void react(message, emoji);
       },
       setStatus: deps.setStatus,
-      loadPicker: deps.loadEmojiPicker
+      loadPicker: deps.loadEmojiPicker,
+      loadEmojiNames: deps.loadEmojiNames
     });
     return tray;
   }
