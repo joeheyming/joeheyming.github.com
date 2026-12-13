@@ -16,14 +16,18 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔬</text></svg>"
     />
     <link rel="stylesheet" href="index.css" />
-    <!-- Classic script, no modules, no shared site scripts: this page has to
-         survive engines where those are exactly what's broken. The module
-         probe below is the one place we *want* to detect module support. -->
+    <!-- Classic scripts, no modules. The only shared script is remote.js, the
+         arrow-key focus manager; it is a self-contained IIFE, so if it fails
+         the probe still runs. The module probe below is the one place we
+         *want* to detect module support. -->
     <script type="module">
       window.__esModules = true;
     </script>
   </head>
   <body>
+    <nav class="back-nav" aria-label="Back">
+      <a class="back-link" href="/">← Home</a>
+    </nav>
     <h1>Browser diagnostics 🔬</h1>
     <p class="lede">
       Everything on this page runs locally with no imports, no build step, and no other site
@@ -34,12 +38,12 @@
       (Xbox) to click a button.
     </p>
 
-    <section>
+    <section tabindex="0">
       <h2>Engine</h2>
       <div id="engine" class="rows">Probing…</div>
     </section>
 
-    <section>
+    <section tabindex="0">
       <h2>Audio</h2>
       <p class="hint">
         Plays a 440&nbsp;Hz tone for one second and meters the signal
@@ -51,7 +55,7 @@
       <div id="audio" class="rows">Not run yet.</div>
     </section>
 
-    <section>
+    <section tabindex="0">
       <h2>Input events</h2>
       <p class="hint">
         Press buttons and move the stick or D-pad. Nothing appearing here means the page never
@@ -61,7 +65,7 @@
       <div id="events" class="log">Waiting for input…</div>
     </section>
 
-    <section>
+    <section tabindex="0">
       <h2>Gamepads</h2>
       <p class="hint">
         Live
@@ -71,6 +75,7 @@
       <div id="pads" class="rows">Probing…</div>
     </section>
 
+    <script src="/remote.js"></script>
     <script src="index.js"></script>
   </body>
 </html>
