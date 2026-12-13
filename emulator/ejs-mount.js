@@ -171,8 +171,8 @@
     // a missing SharedArrayBuffer constructor.
     if (!window.crossOriginIsolated) {
       window.EJS_threads = false;
-    } else if (cfg.requiresThreads) {
-      // PPSSPP has no single-thread build, so the opt-in is not optional.
+    } else if (cfg.requiresThreads || (cfg.ejsCore === 'n64' && window.__WATCH_TV__ === true)) {
+      // PPSSPP has no single-thread build; test threaded N64 on the TV shell.
       window.EJS_threads = true;
     }
     // EJS_color wants a string; pull from the computed accent so a
@@ -672,6 +672,7 @@
     const variables = {
       'mupen64plus-43screensize': '320x240',
       'mupen64plus-169screensize': '640x360',
+      'mupen64plus-ThreadedRenderer': 'True',
       'mupen64plus-HybridFilter': 'False',
       'mupen64plus-EnableLODEmulation': 'False',
       'mupen64plus-EnableFBEmulation': 'False'
