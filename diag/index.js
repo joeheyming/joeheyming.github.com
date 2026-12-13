@@ -351,21 +351,47 @@
     renderRows(target, rows);
   }
 
+  /* ── Arrow-key scrolling (TV remotes) ─────────────────────────────── */
+
+  function enableArrowScroll() {
+    document.addEventListener('keydown', function (ev) {
+      if (ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      var k = ev.key || '';
+      var c = ev.keyCode || 0;
+      var dy = 0;
+      if (k === 'ArrowDown' || k === 'Down' || c === 40 || c === 20) dy = 180;
+      else if (k === 'ArrowUp' || k === 'Up' || c === 38 || c === 19) dy = -180;
+      else if (k === 'PageDown' || c === 34) dy = 400;
+      else if (k === 'PageUp' || c === 33) dy = -400;
+      if (!dy) return;
+      var before = window.scrollY;
+      window.scrollBy(0, dy);
+      if (window.scrollY !== before) ev.preventDefault();
+    });
+  }
+
   /* ── Init ────────────────────────────────────────────────────────── */
 
   function init() {
     renderEngine();
     watchInput();
+    enableArrowScroll();
     el('tone').addEventListener('click', playTone);
     el('clear').addEventListener('click', function () {
       log = [];
       el('events').textContent = 'Waiting for input…';
     });
-    if (typeof window.requestAnimationFrame === 'function') {
-      window.requestAnimationFrame(pollPads);
-    } else {
-      renderRows(el('pads'), [['requestAnimationFrame', 'missing — cannot poll', 'fail']]);
-    }
+    var pollingPads = false;
+    el('poll-pads').addEventListener('click', function () {
+      if (pollingPads) return;
+      pollingPads = true;
+      el('poll-pads').textContent = 'Polling gamepads…';
+      if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(pollPads);
+      } else {
+        renderRows(el('pads'), [['requestAnimationFrame', 'missing — cannot poll', 'fail']]);
+      }
+    });
   }
 
   // Module scripts and other deferred work run before DOMContentLoaded, so

@@ -18,15 +18,25 @@
     <link rel="stylesheet" href="index.css" />
     <!-- Classic scripts, no modules. The only shared script is remote.js, the
          arrow-key focus manager; it is a self-contained IIFE, so if it fails
-         the probe still runs. The module probe below is the one place we
-         *want* to detect module support. -->
+         the probe still runs. Opt-in ?coi=1 loads coi-serviceworker.js to test
+         crossOriginIsolated / SharedArrayBuffer. The module probe below is the
+         one place we *want* to detect module support. -->
+    <script>
+      if (/[?&]coi=1(?:&|$)/.test(location.search)) {
+        document.write('<script src="/coi-serviceworker.js"><\/script>');
+      }
+    </script>
     <script type="module">
       window.__esModules = true;
     </script>
   </head>
-  <body>
-    <nav class="back-nav" aria-label="Back">
-      <a class="back-link" href="/">← Home</a>
+  <body id="top">
+    <nav class="back-nav" aria-label="Navigation">
+      <a class="back-link" href="/" data-initial-focus>← Home</a>
+      <a class="back-link" href="#engine-sec">Engine</a>
+      <a class="back-link" href="#audio-sec">Audio</a>
+      <a class="back-link" href="#input-sec">Input</a>
+      <a class="back-link" href="#pads-sec">Gamepads</a>
     </nav>
     <h1>Browser diagnostics 🔬</h1>
     <p class="lede">
@@ -38,13 +48,14 @@
       (Xbox) to click a button.
     </p>
 
-    <section tabindex="0">
-      <h2>Engine</h2>
+    <section id="engine-sec">
+      <h2><a class="sec-anchor" href="#engine-sec">Engine</a></h2>
       <div id="engine" class="rows">Probing…</div>
+      <p class="sec-jump"><a class="sec-anchor" href="#audio-sec">↓ Audio</a></p>
     </section>
 
-    <section tabindex="0">
-      <h2>Audio</h2>
+    <section id="audio-sec">
+      <h2><a class="sec-anchor" href="#audio-sec">Audio</a></h2>
       <p class="hint">
         Plays a 440&nbsp;Hz tone for one second and meters the signal
         <em>inside</em>
@@ -55,8 +66,8 @@
       <div id="audio" class="rows">Not run yet.</div>
     </section>
 
-    <section tabindex="0">
-      <h2>Input events</h2>
+    <section id="input-sec">
+      <h2><a class="sec-anchor" href="#input-sec">Input events</a></h2>
       <p class="hint">
         Press buttons and move the stick or D-pad. Nothing appearing here means the page never
         receives the input at all.
@@ -65,14 +76,17 @@
       <div id="events" class="log">Waiting for input…</div>
     </section>
 
-    <section tabindex="0">
-      <h2>Gamepads</h2>
+    <section id="pads-sec">
+      <h2><a class="sec-anchor" href="#pads-sec">Gamepads</a></h2>
       <p class="hint">
         Live
         <code>navigator.getGamepads()</code>
-        output. Some browsers only reveal a pad after the first button press.
+        output. Start polling below (auto-polling on load can make Android TV hijack the Bluetooth
+        remote as a gamepad).
       </p>
-      <div id="pads" class="rows">Probing…</div>
+      <button id="poll-pads" type="button">Start gamepad poll</button>
+      <div id="pads" class="rows">Not polling yet.</div>
+      <p class="sec-jump"><a class="sec-anchor" href="#top">↑ Top</a></p>
     </section>
 
     <script src="/remote.js"></script>
