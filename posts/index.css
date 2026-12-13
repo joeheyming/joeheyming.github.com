@@ -745,6 +745,38 @@ body {
   font-size: 1rem;
 }
 
+.react-chip[data-tooltip],
+.react-quick-btn[data-tooltip] {
+  position: relative;
+}
+
+.react-chip[data-tooltip]::after,
+.react-quick-btn[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  padding: 0.2rem 0.45rem;
+  border-radius: 5px;
+  background: rgba(24, 22, 18, 0.92);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  z-index: 20;
+}
+
+.react-chip[data-tooltip]:hover::after,
+.react-chip[data-tooltip]:focus-visible::after,
+.react-quick-btn[data-tooltip]:hover::after,
+.react-quick-btn[data-tooltip]:focus-visible::after {
+  opacity: 1;
+}
+
 .react-more {
   appearance: none;
   display: inline-flex;
