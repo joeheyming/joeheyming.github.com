@@ -55,6 +55,7 @@ if (typeof window === 'undefined') {
     if (request.mode === 'navigate') {
       headers.set('Cross-Origin-Opener-Policy', 'same-origin');
       headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
+      headers.set('Document-Isolation-Policy', 'isolate-and-credentialless');
     } else {
       headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
       headers.set('Cross-Origin-Resource-Policy', 'same-origin');
