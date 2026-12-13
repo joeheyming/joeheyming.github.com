@@ -1276,9 +1276,15 @@
   let gameFinderPromise = null;
 
   function gameFinder() {
-    if (window.emulatorGameFinder) return Promise.resolve(window.emulatorGameFinder);
+    if (window.emulatorGameFinder && window.emulatorGamesSheet) {
+      return Promise.resolve(window.emulatorGameFinder);
+    }
     if (!gameFinderPromise) {
-      gameFinderPromise = loadInOrder(['/emulator/game-finder.js'])
+      /** @type {string[]} */
+      const scripts = [];
+      if (!window.emulatorGamesSheet) scripts.push('/emulator/games-sheet.js');
+      if (!window.emulatorGameFinder) scripts.push('/emulator/game-finder.js');
+      gameFinderPromise = loadInOrder(scripts)
         .then(() => window.emulatorGameFinder)
         .catch((err) => {
           gameFinderPromise = null;
@@ -1300,8 +1306,38 @@
     if (!form || !input || !results) return;
     let timer = 0;
     let token = 0;
+    let activeIndex = -1;
+
+    const links = () =>
+      /** @type {HTMLAnchorElement[]} */ (Array.from(results.querySelectorAll('a[href]')));
+
+    /** @param {number} next */
+    const setActive = (next) => {
+      const items = links();
+      if (!items.length) {
+        activeIndex = -1;
+        return;
+      }
+      activeIndex = ((next % items.length) + items.length) % items.length;
+      items.forEach((a, i) => {
+        if (i === activeIndex) {
+          a.setAttribute('aria-selected', 'true');
+          a.scrollIntoView({ block: 'nearest' });
+        } else {
+          a.removeAttribute('aria-selected');
+        }
+      });
+    };
+
+    const close = () => {
+      token += 1;
+      activeIndex = -1;
+      results.replaceChildren();
+    };
+
     const run = () => {
       const mine = ++token;
+      activeIndex = -1;
       const q = input.value;
       if (q.trim().length < 2) {
         results.replaceChildren();
@@ -1323,19 +1359,63 @@
             '<p class="game-finder-status">The library did not load. Try again.</p>';
         });
     };
+
     input.addEventListener('input', () => {
       clearTimeout(timer);
       if (input.value.trim().length < 2) {
-        token += 1;
-        results.replaceChildren();
+        close();
         return;
       }
       timer = setTimeout(run, 300);
     });
+
+    input.addEventListener('focus', () => {
+      if (input.value.trim().length >= 2 && !results.childElementCount) {
+        run();
+      }
+    });
+
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        if (results.childElementCount) {
+          event.preventDefault();
+          close();
+        }
+        return;
+      }
+      if (event.key === 'ArrowDown') {
+        if (links().length) {
+          event.preventDefault();
+          setActive(activeIndex + 1);
+        }
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        if (links().length) {
+          event.preventDefault();
+          setActive(activeIndex < 0 ? links().length - 1 : activeIndex - 1);
+        }
+        return;
+      }
+      if (event.key === 'Enter' && activeIndex >= 0) {
+        const current = links()[activeIndex];
+        if (current) {
+          event.preventDefault();
+          current.click();
+        }
+      }
+    });
+
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       clearTimeout(timer);
       run();
+    });
+
+    document.addEventListener('pointerdown', (event) => {
+      if (!form.contains(/** @type {Node} */ (event.target))) {
+        close();
+      }
     });
   }
 
