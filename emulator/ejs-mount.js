@@ -656,6 +656,36 @@
     window.addEventListener('keyup', onSaveHotkey, true);
   }
 
+  /**
+   * Bravia shell only. mupen64plus_next's defaults (640x480 with GLideN64
+   * framebuffer, LOD and hybrid filtering) ran Super Mario 64 at about 7 fps
+   * on the TV. Native-size output with those effects off measured ~28 fps.
+   * Core variables are applied when the core starts; the menu can still
+   * change them afterwards.
+   * @param {{ coreName?: string, gameManager?: { setVariable?: Function } }} emu
+   */
+  function applyTvCoreDefaults(emu) {
+    if (!emu || window.__WATCH_TV__ !== true) return false;
+    if (emu.coreName !== 'mupen64plus_next') return false;
+    const gm = emu.gameManager;
+    if (!gm || typeof gm.setVariable !== 'function') return false;
+    const variables = {
+      'mupen64plus-43screensize': '320x240',
+      'mupen64plus-169screensize': '640x360',
+      'mupen64plus-HybridFilter': 'False',
+      'mupen64plus-EnableLODEmulation': 'False',
+      'mupen64plus-EnableFBEmulation': 'False'
+    };
+    for (const name of Object.keys(variables)) {
+      try {
+        gm.setVariable(name, variables[name]);
+      } catch (err) {
+        console.warn('Could not set ' + name, err);
+      }
+    }
+    return true;
+  }
+
   function attachBrowserSaves() {
     let tries = 0;
     const tryAttach = function () {
@@ -674,6 +704,7 @@
       emu.on('start', function () {
         keepSavesInBrowser(emu);
         keepTouchPadVisible(emu);
+        applyTvCoreDefaults(emu);
         installTrackpadStick();
         installMouseStickDrag();
         installArrowStick();
