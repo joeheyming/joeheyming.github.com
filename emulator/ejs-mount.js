@@ -235,11 +235,20 @@
       delete window.EJS_defaultOptions['virtual-gamepad'];
     }
 
+    const retroarchOpts = [];
     if (cfg.ejsCore === 'flycast') {
       // EmulatorJS asks the CDN for cores/flycast-wasm.data. That file is
       // not there; the vendored zip in this repo is the core.
       installFlycastCorePaths();
-      window.EJS_retroarchOpts = [{ name: 'system_directory', value: '/', isString: true }];
+      retroarchOpts.push({ name: 'system_directory', value: '/', isString: true });
+    }
+    if (typeof window !== 'undefined' && window.__WATCH_TV__ === true) {
+      // On the Bravia shell, audio_sync held NES near 33 fps. Turning it off
+      // measured ~59 fps, so the TV build runs without it.
+      retroarchOpts.push({ name: 'audio_sync', value: 'false', isString: false });
+    }
+    if (retroarchOpts.length > 0) {
+      window.EJS_retroarchOpts = retroarchOpts;
     } else {
       delete window.EJS_retroarchOpts;
     }
