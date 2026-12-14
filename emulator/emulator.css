@@ -1916,3 +1916,42 @@ kbd {
     padding: 64px 16px 24px;
   }
 }
+
+.emu-crash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(10, 12, 18, 0.82);
+}
+
+.emu-crash-card {
+  max-width: 420px;
+  width: 100%;
+  padding: 24px;
+  border-radius: 14px;
+  background: var(--surface, #171a22);
+  color: var(--text, #f5f7fa);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+}
+
+.emu-crash-card h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.emu-crash-card p {
+  margin: 0 0 18px;
+  line-height: 1.45;
+  opacity: 0.88;
+}
+
+.emu-crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

@@ -262,3 +262,78 @@ test('suppresses Watch archive.org / TVMaze media resource errors, not StepMania
   );
   dom.window.close();
 });
+
+test('suppresses third-party noise while keeping WASM, syntax, and type errors visible', () => {
+  const dom = loadAnalytics();
+  const suppress = dom.window.__analyticsShouldSuppressError;
+
+  assert.equal(suppress('javascript_error', 'Script error.'), true);
+  assert.equal(
+    suppress(
+      'unhandled_promise_rejection',
+      "NotAllowedError: Failed to execute 'request' on 'WakeLock': The requesting page is not visible"
+    ),
+    true
+  );
+  assert.equal(
+    suppress('unhandled_promise_rejection', 'NotAllowedError: Permission was denied'),
+    true
+  );
+  assert.equal(
+    suppress(
+      'javascript_error',
+      'UnknownError: If you see this error we have a bug. Please report this bug to chromium.'
+    ),
+    true
+  );
+  assert.equal(
+    suppress('javascript_error', 'Object Not Found Matching Id:1, MethodName:update, ParamCount:4'),
+    true
+  );
+
+  assert.equal(
+    suppress('javascript_error', 'Uncaught RuntimeError: memory access out of bounds'),
+    false
+  );
+  assert.equal(suppress('javascript_error', 'Uncaught RuntimeError: null function'), false);
+  assert.equal(suppress('javascript_error', "Uncaught SyntaxError: Unexpected token '.'"), false);
+  assert.equal(
+    suppress(
+      'javascript_error',
+      "Uncaught TypeError: Cannot read properties of undefined (reading 'keyboardInput')"
+    ),
+    false
+  );
+  dom.window.close();
+});
+
+test('routes stackless window errors to error_occurred and appends __heymingErrorContext', () => {
+  const dom = loadAnalytics('https://example.com/emulator/n64/');
+  dom.window.console.warn = () => {};
+  dom.window.console.error = () => {};
+  dom.window.__heymingErrorContext = () => 'n64:Ocarina of Time';
+
+  const stackless = new dom.window.ErrorEvent('error', {
+    message: 'Uncaught RuntimeError: memory access out of bounds'
+  });
+  dom.window.dispatchEvent(stackless);
+
+  const err = new Error('Uncaught RuntimeError: null function');
+  const withStack = new dom.window.ErrorEvent('error', {
+    message: err.message,
+    error: err
+  });
+  dom.window.dispatchEvent(withStack);
+
+  const events = Array.from(dom.window.dataLayer || [])
+    .map((args) => Array.from(args))
+    .filter((args) => args[0] === 'event');
+  const occurred = events.find((args) => args[1] === 'error_occurred');
+  const exception = events.find((args) => args[1] === 'exception');
+
+  assert.ok(occurred, 'stackless window error should route to error_occurred');
+  assert.match(occurred[2].event_label, /\[n64:Ocarina of Time\]/);
+  assert.ok(exception, 'error with stack should route to exception');
+  assert.match(exception[2].event_label, /\[n64:Ocarina of Time\]/);
+  dom.window.close();
+});

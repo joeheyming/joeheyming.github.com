@@ -106,6 +106,101 @@
   /** @type {{ console: string, file: string, title: string } | null} */
   let mountedGame = null;
   let pendingResume = false;
+  /** @type {(() => void) | null} */
+  let activeOnExit = null;
+
+  const FATAL_WASM_ERROR_RE =
+    /RuntimeError:\s*(?:memory access out of bounds|null function)|out of memory|Aborted\(/i;
+
+  /**
+   * @param {unknown} message
+   * @returns {boolean}
+   */
+  function isFatalWasmError(message) {
+    return typeof message === 'string' && FATAL_WASM_ERROR_RE.test(message);
+  }
+
+  /**
+   * Show a recovery overlay when a WASM core aborts or hits out-of-bounds
+   * memory so the player is not stranded on a frozen canvas.
+   * @param {{ onExit?: (() => void) | null, onReload?: () => void }} [opts]
+   * @returns {HTMLElement | null}
+   */
+  function showCrashOverlay(opts) {
+    const existing = document.getElementById('emu-crash-overlay');
+    if (existing) return existing;
+    const host = document.getElementById('game-container') || document.body;
+    if (!host) return null;
+
+    const onExit = (opts && opts.onExit) || activeOnExit;
+    const onReload =
+      (opts && opts.onReload) ||
+      function () {
+        window.location.reload();
+      };
+
+    const overlay = document.createElement('div');
+    overlay.id = 'emu-crash-overlay';
+    overlay.className = 'emu-crash-overlay';
+    overlay.setAttribute('role', 'alertdialog');
+    overlay.setAttribute('aria-labelledby', 'emu-crash-title');
+
+    const card = document.createElement('div');
+    card.className = 'emu-crash-card';
+
+    const title = document.createElement('h2');
+    title.id = 'emu-crash-title';
+    title.textContent = 'The emulator crashed';
+
+    const copy = document.createElement('p');
+    copy.textContent =
+      'The core ran out of memory or hit a fatal error. Reloading usually recovers it.';
+
+    const actions = document.createElement('div');
+    actions.className = 'emu-crash-actions';
+
+    const reloadBtn = document.createElement('button');
+    reloadBtn.type = 'button';
+    reloadBtn.className = 'btn btn-primary';
+    reloadBtn.dataset.action = 'reload';
+    reloadBtn.textContent = 'Reload game';
+    reloadBtn.addEventListener('click', onReload);
+    actions.appendChild(reloadBtn);
+
+    if (typeof onExit === 'function') {
+      const exitBtn = document.createElement('button');
+      exitBtn.type = 'button';
+      exitBtn.className = 'btn';
+      exitBtn.dataset.action = 'exit';
+      exitBtn.textContent = 'Back to game list';
+      exitBtn.addEventListener('click', onExit);
+      actions.appendChild(exitBtn);
+    }
+
+    card.appendChild(title);
+    card.appendChild(copy);
+    card.appendChild(actions);
+    overlay.appendChild(card);
+    host.appendChild(overlay);
+    return overlay;
+  }
+
+  function installCrashGuard(onExit) {
+    activeOnExit = typeof onExit === 'function' ? onExit : null;
+    if (installCrashGuard.installed) return;
+    installCrashGuard.installed = true;
+    const handle = function (msg) {
+      if (!mountedGame || !isFatalWasmError(msg)) return;
+      showCrashOverlay({ onExit: activeOnExit });
+    };
+    window.addEventListener('error', function (event) {
+      handle(event && (event.message || (event.error && event.error.message)));
+    });
+    window.addEventListener('unhandledrejection', function (event) {
+      const reason = event && event.reason;
+      handle(reason ? String(reason.message || reason) : '');
+    });
+  }
 
   /**
    * Phones and cheap laptops. deviceMemory is Chrome-only; core count covers
@@ -152,6 +247,12 @@
       file: fileName,
       title: opts.title || fileName
     };
+    window.__heymingErrorContext = function () {
+      if (!mountedGame) return '';
+      const label = mountedGame.title || mountedGame.file;
+      return mountedGame.console ? mountedGame.console + ':' + label : label;
+    };
+    installCrashGuard(opts.onExit);
 
     installCompactGamepadSlots();
 
@@ -291,10 +392,11 @@
     const attachLoader = function () {
       const script = document.createElement('script');
       script.src = 'https://cdn.emulatorjs.org/latest/data/loader.js';
+      script.crossOrigin = 'anonymous';
       script.onload = function () {
         attachBrowserSaves();
       };
-      document.body.appendChild(script);
+      (document.body || document.documentElement).appendChild(script);
     };
     if (cfg.ejsCore === 'flycast') {
       // The WebGL2 shim has to patch getContext before EmulatorJS creates its
@@ -421,12 +523,28 @@
   }
 
   /**
+   * Read an EmulatorJS setting without throwing when `emu.settings` has not
+   * been populated yet (e.g. key events arriving while the core is loading).
+   * @param {object} emu
+   * @param {string} key
+   * @param {unknown} [fallback]
+   * @returns {unknown}
+   */
+  function readSetting(emu, key, fallback) {
+    if (!emu || typeof emu.getSettingValue !== 'function') return fallback;
+    try {
+      return emu.getSettingValue(key);
+    } catch (err) {
+      return fallback;
+    }
+  }
+
+  /**
    * @param {object} emu
    * @returns {number|string}
    */
   function currentSlot(emu) {
-    const raw =
-      emu && typeof emu.getSettingValue === 'function' && emu.getSettingValue('save-state-slot');
+    const raw = readSetting(emu, 'save-state-slot');
     return raw || 1;
   }
 
@@ -968,11 +1086,7 @@
         // The menu is not built yet, so nothing is waiting for a key.
       }
     }
-    return (
-      !!emu &&
-      typeof emu.getSettingValue === 'function' &&
-      emu.getSettingValue('keyboardInput') === 'enabled'
-    );
+    return readSetting(emu, 'keyboardInput') === 'enabled';
   }
 
   /**
@@ -1265,8 +1379,7 @@
     const fe = emu && emu.frontend;
     if (!fe || typeof fe.showVirtualGamepad !== 'function' || emu._heymingPadGuard) return false;
     const wanted = function () {
-      if (typeof emu.getSettingValue !== 'function') return false;
-      return emu.getSettingValue('virtual-gamepad') !== 'disabled';
+      return readSetting(emu, 'virtual-gamepad', 'disabled') !== 'disabled';
     };
     if (!wanted()) return false;
     emu._heymingPadGuard = true;
@@ -2158,6 +2271,10 @@
     pspTouchControls,
     psxTouchControls,
     dreamcastTouchControls,
-    neogeoTouchControls
+    neogeoTouchControls,
+    readSetting,
+    isFatalWasmError,
+    showCrashOverlay,
+    installCrashGuard
   };
 })();
