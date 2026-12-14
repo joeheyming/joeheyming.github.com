@@ -48,7 +48,12 @@ if (typeof window === 'undefined') {
   }
 
   function withIsolation(response, request) {
-    if (!response || response.type === 'opaque' || response.type === 'opaqueredirect') {
+    if (
+      !response ||
+      response.status === 0 ||
+      response.type === 'opaque' ||
+      response.type === 'opaqueredirect'
+    ) {
       return response;
     }
     const headers = new Headers(response.headers);
@@ -60,7 +65,8 @@ if (typeof window === 'undefined') {
       headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
       headers.set('Cross-Origin-Resource-Policy', 'same-origin');
     }
-    return new Response(response.body, {
+    const nullBody = response.status === 204 || response.status === 205 || response.status === 304;
+    return new Response(nullBody ? null : response.body, {
       status: response.status,
       statusText: response.statusText,
       headers: headers
@@ -77,8 +83,10 @@ if (typeof window === 'undefined') {
     }
   }
 
-  async function storeEmulator(cache, request, response, kind) {
+  async function storeEmulator(request, response, kind) {
+    let cache;
     try {
+      cache = await caches.open(EMULATOR_CACHE);
       await cache.put(request, response);
     } catch (_) {
       return;
@@ -118,6 +126,7 @@ if (typeof window === 'undefined') {
   self.addEventListener('fetch', function (event) {
     const request = event.request;
     if (request.method !== 'GET') return;
+    if (request.cache === 'only-if-cached' && request.mode !== 'same-origin') return;
 
     let requestURL;
     try {
@@ -137,42 +146,56 @@ if (typeof window === 'undefined') {
 
     // /mc/ loads yee's game from another origin and does not need the isolation
     // headers. Let the browser fetch it directly.
-    if (requestURL.origin === self.location.origin && requestURL.pathname.startsWith('/mc/')) return;
+    if (requestURL.origin === self.location.origin && requestURL.pathname.startsWith('/mc/'))
+      return;
 
     event.respondWith(
       (async function () {
         const sameOrigin = requestURL.origin === self.location.origin;
-        let kind = emulatorCacheKind(requestURL, '');
-        if (!kind && sameOrigin && shellCompanion(requestURL.pathname)) {
-          kind = emulatorCacheKind(requestURL, await clientPathOf(event));
-        }
-        const cacheable = !!kind && !request.headers.has('range');
-        if (!cacheable) {
-          try {
-            return withIsolation(await fetch(request), request);
-          } catch (err) {
-            console.error('[coi-sw] fetch error:', err);
-            return fetch(request);
-          }
-        }
-        const cache = await caches.open(EMULATOR_CACHE);
+        // Start the network fetch immediately so clients.get() or caches.open()
+        // can never stall a live response.
+        const fetchPromise = fetch(request);
+        const directKind = emulatorCacheKind(requestURL, '');
+        const needsClientLookup = !directKind && sameOrigin && shellCompanion(requestURL.pathname);
+        const hasRange = request.headers.has('range');
+
         try {
-          const response = await fetch(request);
-          const store =
-            response && response.status !== 206 && (response.type === 'opaque' || response.ok);
-          if (store) {
-            event.waitUntil(storeEmulator(cache, request, response.clone(), kind));
+          const response = await fetchPromise;
+          if (!hasRange && (directKind || needsClientLookup)) {
+            const store =
+              response && response.status !== 206 && (response.type === 'opaque' || response.ok);
+            if (store) {
+              const cloned = response.clone();
+              event.waitUntil(
+                (async function () {
+                  const kind =
+                    directKind || emulatorCacheKind(requestURL, await clientPathOf(event));
+                  if (kind) await storeEmulator(request, cloned, kind);
+                })()
+              );
+            }
           }
           // A rewritten cross-origin response would carry our CORP and the
           // browser would refuse the EmulatorJS core. Leave CDN bytes as
           // the network sent them.
           return sameOrigin ? withIsolation(response, request) : response;
         } catch (err) {
-          // Offline only. A page or a core file asked for with a different
-          // ?v= or ?rom= than the copy on hand is still the right file.
-          const cached =
-            (await cache.match(request)) || (await cache.match(request, { ignoreSearch: true }));
-          if (cached) return sameOrigin ? withIsolation(cached, request) : cached;
+          if (!hasRange && (directKind || needsClientLookup)) {
+            const kind = directKind || emulatorCacheKind(requestURL, await clientPathOf(event));
+            if (kind) {
+              try {
+                const cache = await caches.open(EMULATOR_CACHE);
+                // Offline only. A page or a core file asked for with a different
+                // ?v= or ?rom= than the copy on hand is still the right file.
+                const cached =
+                  (await cache.match(request)) ||
+                  (await cache.match(request, { ignoreSearch: true }));
+                if (cached) return sameOrigin ? withIsolation(cached, request) : cached;
+              } catch (_) {
+                /* fall through to network error */
+              }
+            }
+          }
           console.error('[coi-sw] fetch error:', err);
           return fetch(request);
         }
