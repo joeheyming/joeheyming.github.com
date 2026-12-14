@@ -201,7 +201,7 @@ function initErrorTracking() {
       filename: event.filename,
       line: event.lineno,
       column: event.colno,
-      stack: event.error ? event.error.stack : 'No stack trace available',
+      stack: event.error && event.error.stack ? event.error.stack : '',
       url: window.location.href,
       userAgent: navigator.userAgent,
       timestamp: new Date().toISOString()
@@ -213,7 +213,7 @@ function initErrorTracking() {
     trackError({
       type: 'unhandled_promise_rejection',
       message: event.reason ? event.reason.toString() : 'Unknown promise rejection',
-      stack: event.reason && event.reason.stack ? event.reason.stack : 'No stack trace available',
+      stack: event.reason && event.reason.stack ? event.reason.stack : '',
       url: window.location.href,
       userAgent: navigator.userAgent,
       timestamp: new Date().toISOString()
@@ -370,6 +370,36 @@ const SUPPRESSED_ERROR_PATTERNS = [
   {
     match: /^TypeError:?\s*Failed to fetch/i,
     types: ['unhandled_promise_rejection']
+  },
+  // Cross-origin scripts without CORS headers report only "Script error."
+  // with no message, file, or stack trace.
+  {
+    match: /^Script error\.?$/i,
+    types: ['javascript_error']
+  },
+  // Third-party cores (EmulatorJS) request WakeLock without catching
+  // visibility/permission rejections when a tab is backgrounded or denied.
+  {
+    match: /WakeLock.*not visible/i,
+    types: ['unhandled_promise_rejection', 'javascript_error']
+  },
+  {
+    match: /NotAllowedError.*WakeLock/i,
+    types: ['unhandled_promise_rejection', 'javascript_error']
+  },
+  {
+    match: /^NotAllowedError:\s*Permission was denied$/i,
+    types: ['unhandled_promise_rejection']
+  },
+  // Chromium internal bug message — unactionable from page JS.
+  {
+    match: /Please report this bug to chromium/i,
+    types: ['javascript_error', 'unhandled_promise_rejection']
+  },
+  // Browser extension / Outlook / WebView COM bridge noise.
+  {
+    match: /Object Not Found Matching Id:\d+/i,
+    types: ['javascript_error', 'unhandled_promise_rejection']
   }
 ];
 
@@ -450,7 +480,14 @@ window.trackError = function (errorData) {
   try {
     const errorType = errorData.type || 'unknown';
     const errorMessage = String(errorData.message || 'Unknown error');
-    const context = errorData.context || '';
+    let context = errorData.context || '';
+    if (!context && typeof window.__heymingErrorContext === 'function') {
+      try {
+        context = String(window.__heymingErrorContext() || '');
+      } catch (_) {
+        context = '';
+      }
+    }
     const recoverable = errorData.recoverable !== false;
 
     if (
@@ -476,13 +513,12 @@ window.trackError = function (errorData) {
     // both events fired for stack-bearing errors, which double-counted users
     // in the GA report.
     if (errorData.stack) {
-      window.trackEvent(
-        'exception',
-        'Error',
-        `${errorType} - ${errorMessage.substring(0, 100)}`,
-        undefined,
-        { error_message: errorMessage.substring(0, 100) }
-      );
+      const exceptionLabel = context
+        ? `${errorType} - ${errorMessage.substring(0, 100)} [${context}]`
+        : `${errorType} - ${errorMessage.substring(0, 100)}`;
+      window.trackEvent('exception', 'Error', exceptionLabel, undefined, {
+        error_message: errorMessage.substring(0, 100)
+      });
     } else {
       window.trackEvent('error_occurred', 'Error', errorLabel, undefined, {
         error_message: errorMessage.substring(0, 100)

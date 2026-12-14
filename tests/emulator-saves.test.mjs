@@ -376,4 +376,52 @@ describe('emulator save location', () => {
     assert.equal(api.siteKeys().save, 116);
     assert.equal(api.siteKeys().fastForward, 32);
   });
+
+  it('does not throw when EmulatorJS settings are not initialized yet', () => {
+    const dom = boot();
+    const api = dom.window.emulatorEjsMount;
+    const { window } = dom;
+    const uninitialized = {
+      settings: undefined,
+      frontend: {
+        showVirtualGamepad() {}
+      },
+      getSettingValue(key) {
+        return this.settings[key];
+      }
+    };
+    window.EJS_emulator = uninitialized;
+    assert.equal(api.emulatorTakesKey(65), false);
+    assert.equal(api.keepTouchPadVisible(uninitialized), false);
+    assert.equal(api.readSetting(uninitialized, 'save-state-slot'), undefined);
+  });
+
+  it('shows a crash recovery overlay on fatal WASM errors and wires reload/exit', () => {
+    const dom = boot();
+    const api = dom.window.emulatorEjsMount;
+    const { window } = dom;
+    window.document.body.innerHTML = '<div id="game-container"><div id="game"></div></div>';
+
+    assert.equal(api.isFatalWasmError('Uncaught RuntimeError: memory access out of bounds'), true);
+    assert.equal(api.isFatalWasmError('Uncaught RuntimeError: null function'), true);
+    assert.equal(api.isFatalWasmError('uncaught exception: out of memory'), true);
+    assert.equal(api.isFatalWasmError('TypeError: something else'), false);
+
+    let exited = 0;
+    let reloaded = 0;
+    const overlay = api.showCrashOverlay({
+      onExit: () => {
+        exited += 1;
+      },
+      onReload: () => {
+        reloaded += 1;
+      }
+    });
+    assert.ok(overlay);
+    assert.equal(window.document.querySelectorAll('#emu-crash-overlay').length, 1);
+    overlay.querySelector('[data-action="reload"]').click();
+    overlay.querySelector('[data-action="exit"]').click();
+    assert.equal(reloaded, 1);
+    assert.equal(exited, 1);
+  });
 });

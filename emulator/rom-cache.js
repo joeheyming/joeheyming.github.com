@@ -60,6 +60,7 @@
    * @param {{ url: string, size?: number, title?: string, name?: string, fileExtension?: string }} row
    */
   function savedRomFromRow(row) {
+    if (!row || !row.url) return null;
     const file = fileNameOfUrl(row.url);
     const dot = file.lastIndexOf('.');
     const stem = dot > 0 ? file.slice(0, dot) : file;
@@ -101,6 +102,7 @@
         return bases.some((base) => row.url.indexOf(base) === 0);
       })
       .map(savedRomFromRow)
+      .filter(Boolean)
       .sort((a, b) => a.title.localeCompare(b.title));
   }
 

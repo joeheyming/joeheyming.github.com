@@ -172,6 +172,11 @@ describe('ROM byte cache', () => {
     assert.equal(rom.title, "Link's Awakening DX");
     assert.equal(rom.fileExtension, '.gbc');
   });
+
+  it('ignores malformed rows with no url', () => {
+    assert.equal(cache().savedRomFromRow(null), null);
+    assert.equal(cache().savedRomFromRow({}), null);
+  });
 });
 
 describe('weaker hardware and earlier core load', () => {
