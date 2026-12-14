@@ -180,6 +180,51 @@ describe('emulator offline cache inside the isolation worker', () => {
     assert.equal(await core.text(), 'loader');
     assert.equal(stored.has('https://cdn.emulatorjs.org/latest/data/loader.js'), true);
   });
+  it('ignores only-if-cached requests outside same-origin mode', () => {
+    let called = false;
+    onFetch({
+      request: {
+        method: 'GET',
+        url: 'https://joeheyming.github.io/emulator/gb/',
+        mode: 'navigate',
+        cache: 'only-if-cached',
+        headers: { has: () => false }
+      },
+      respondWith() {
+        called = true;
+      }
+    });
+    assert.equal(called, false);
+  });
+
+  it('does not block live responses on clients.get or caches.open', async () => {
+    const hung = bootWorker(new Map());
+    hung.context.fetch = async () => new Response('ok', { status: 200 });
+    hung.context.self.clients.get = () => new Promise(() => {});
+    hung.context.caches.open = () => new Promise(() => {});
+    const handler = hung.listeners.fetch[0];
+
+    let pending;
+    handler({
+      request: request('https://joeheyming.github.io/site.js'),
+      clientId: 'emu',
+      waitUntil() {},
+      respondWith(task) {
+        pending = task;
+      }
+    });
+    const res = await pending;
+    assert.equal(res.status, 200);
+    assert.equal(await res.text(), 'ok');
+    assert.equal(res.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
+  });
+
+  it('handles 204 null-body responses without throwing in withIsolation', async () => {
+    context.fetch = async () => new Response(null, { status: 204 });
+    const res = await respond(onFetch, request('https://joeheyming.github.io/site.js'), 'doom');
+    assert.equal(res.status, 204);
+    assert.equal(res.headers.get('Cross-Origin-Embedder-Policy'), 'credentialless');
+  });
 });
 
 describe('emulator install surface', () => {
