@@ -656,6 +656,10 @@
     // the drawer's × button, the backdrop, and the Esc key.
     toggle.setAttribute('hidden', '');
 
+    // Populate the ~70 app links lazily on first open so closed-drawer
+    // DOM work and scrollIntoView never tax page load or arrow nav.
+    ensureDrawerPopulated();
+
     const searchInput = drawer.querySelector('.heyming-nav-search-input');
     if (searchInput) {
       setTimeout(() => searchInput.focus(), 80);
@@ -1118,10 +1122,11 @@
     initNavTheme();
   }
 
-  function boot() {
-    insertChrome();
-    // Section taxonomy, then the shared registry, before rendering.
-    loadScriptOnce('/shared/app-sections.js')
+  let drawerLoadPromise = null;
+
+  function ensureDrawerPopulated() {
+    if (drawerLoadPromise) return drawerLoadPromise;
+    drawerLoadPromise = loadScriptOnce('/shared/app-sections.js')
       .catch((err) => console.warn('[nav.js] app-sections unavailable', err))
       .then(() => {
         if (window.HeymingAppSections?.SECTIONS) {
@@ -1132,6 +1137,11 @@
       .then((registry) => {
         populateDrawer(registry);
       });
+    return drawerLoadPromise;
+  }
+
+  function boot() {
+    insertChrome();
   }
 
   if (document.readyState === 'loading') {

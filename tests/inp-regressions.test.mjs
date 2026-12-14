@@ -405,3 +405,69 @@ test('afterNextPaint waits for a frame instead of yielding', () => {
     /window\.afterNextPaint = function afterNextPaint\(\) \{[\s\S]*requestAnimationFrame[\s\S]*setTimeout\(resolve, 0\)/
   );
 });
+
+test('remote.js caches ancestor styles and skips poorArrowTarget for non-candidates', async () => {
+  const buttons = Array.from({ length: 40 }, (_, i) => `<button id="b${i}">B${i}</button>`).join(
+    ''
+  );
+  const dom = new JSDOM(`<!doctype html><body><div id="wrap">${buttons}</div></body>`, {
+    url: 'https://joeheyming.github.io/'
+  });
+  const { window } = dom;
+  let styleCalls = 0;
+  const origGetComputedStyle = window.getComputedStyle.bind(window);
+  globalThis.window = window;
+  globalThis.document = window.document;
+  globalThis.getComputedStyle = (el) => {
+    styleCalls += 1;
+    return origGetComputedStyle(el);
+  };
+  const remoteHref = new URL('../remote.js?inp-cache=1', import.meta.url).href;
+  await import(remoteHref);
+
+  const els = Array.from(window.document.querySelectorAll('button'));
+  els.forEach((el, i) => {
+    el.getBoundingClientRect = () => ({
+      x: 10,
+      y: 10 + i * 50,
+      left: 10,
+      top: 10 + i * 50,
+      width: 80,
+      height: 40,
+      right: 90,
+      bottom: 50 + i * 50,
+      toJSON() {
+        return {};
+      }
+    });
+  });
+
+  // Focus near the bottom and press ArrowDown: only 1 element is ahead,
+  // and shared ancestors (wrap, body, html) should only be styled once.
+  els[38].focus();
+  styleCalls = 0;
+  els[38].dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+  );
+  assert.equal(window.document.activeElement, els[39]);
+  // Without ancestor caching + deferred poorArrowTarget, 40 buttons × 4 ancestors + 40 = 200 calls.
+  // With caching + deferred poorArrowTarget: 40 buttons + 3 ancestors + 1 candidate = 44 calls.
+  assert.ok(styleCalls < 60, `expected < 60 getComputedStyle calls, got ${styleCalls}`);
+  window.close();
+});
+
+test('nav.js defers populating the app drawer until it is opened', () => {
+  const source = readFileSync(path.join(ROOT, 'nav.js'), 'utf8');
+  const bootStart = source.indexOf('function boot()');
+  const bootEnd = source.indexOf('\n  if (document.readyState', bootStart);
+  const bootBody = source.slice(bootStart, bootEnd);
+  assert.doesNotMatch(bootBody, /populateDrawer/);
+  const openStart = source.indexOf('function openDrawer()');
+  const openEnd = source.indexOf('function closeDrawer()', openStart);
+  assert.match(source.slice(openStart, openEnd), /ensureDrawerPopulated\(\)/);
+});
+
+test('gamepad-keys.js only runs focusIdleControl when a key is pressed', () => {
+  const source = readFileSync(path.join(ROOT, 'gamepad-keys.js'), 'utf8');
+  assert.match(source, /if \(keys\.size && focusIdleControl\(\)\)/);
+});

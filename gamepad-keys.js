@@ -157,6 +157,18 @@ function concealed(el) {
   let node = el;
   while (node && node.nodeType === 1) {
     if (node.hidden || node.hasAttribute('inert')) return true;
+    if (node.parentElement) {
+      node = node.parentElement;
+      continue;
+    }
+    const root = node.getRootNode ? node.getRootNode() : null;
+    node = root && root.host ? root.host : null;
+  }
+  if (typeof el.checkVisibility === 'function') {
+    return !el.checkVisibility({ checkVisibilityCSS: true });
+  }
+  node = el;
+  while (node && node.nodeType === 1) {
     const style = getComputedStyle(node);
     if (style.display === 'none' || style.visibility === 'hidden') return true;
     if (node.parentElement) {
@@ -218,7 +230,9 @@ const controller = createGamepadController({
       return;
     }
     let keys = pressedKeys(pad);
-    if (focusIdleControl()) {
+    // Only scan for an idle landing control when a button or stick is
+    // actually pressed — avoids a 60fps DOM query while the pad sits idle.
+    if (keys.size && focusIdleControl()) {
       keys = new Set(
         Array.from(keys).filter(function (key) {
           return !REPEATABLE_KEYS.has(key);

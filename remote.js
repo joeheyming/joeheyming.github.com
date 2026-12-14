@@ -179,13 +179,25 @@
 
   // closest() stops at a shadow root, so a closed menu's buttons would
   // still look focusable. Walk out through each host.
-  function concealed(el) {
+  // When a per-pass cache is provided, each ancestor's hidden/inert and
+  // computed-style state is resolved at most once across all candidates.
+  function hiddenOrInert(el, cache) {
     var node = el;
+    var chain = cache ? [] : null;
     while (node && node.nodeType === 1) {
-      if (node.hidden) return true;
-      if (node.getAttribute('inert') !== null) return true;
-      var style = getComputedStyle(node);
-      if (style.display === 'none' || style.visibility === 'hidden') return true;
+      if (cache && cache.has(node)) {
+        var cached = cache.get(node);
+        for (var c = 0; c < chain.length; c += 1) cache.set(chain[c], cached);
+        return cached;
+      }
+      if (node.hidden || node.getAttribute('inert') !== null) {
+        if (cache) {
+          cache.set(node, true);
+          for (var h = 0; h < chain.length; h += 1) cache.set(chain[h], true);
+        }
+        return true;
+      }
+      if (chain) chain.push(node);
       if (node.parentElement) {
         node = node.parentElement;
         continue;
@@ -193,10 +205,50 @@
       var root = typeof node.getRootNode === 'function' ? node.getRootNode() : null;
       node = root && root.host ? root.host : null;
     }
+    if (cache) {
+      for (var v = 0; v < chain.length; v += 1) cache.set(chain[v], false);
+    }
     return false;
   }
 
-  function isFocusable(el) {
+  function concealed(el, hiddenCache, styleCache) {
+    if (hiddenOrInert(el, hiddenCache)) return true;
+    // Modern browsers resolve display:none and visibility:hidden across all
+    // ancestors (including shadow hosts) in one native check.
+    if (typeof el.checkVisibility === 'function') {
+      return !el.checkVisibility({ checkVisibilityCSS: true });
+    }
+    var node = el;
+    var chain = styleCache ? [] : null;
+    while (node && node.nodeType === 1) {
+      if (styleCache && styleCache.has(node)) {
+        var cached = styleCache.get(node);
+        for (var c = 0; c < chain.length; c += 1) styleCache.set(chain[c], cached);
+        return cached;
+      }
+      var style = getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        if (styleCache) {
+          styleCache.set(node, true);
+          for (var h = 0; h < chain.length; h += 1) styleCache.set(chain[h], true);
+        }
+        return true;
+      }
+      if (chain) chain.push(node);
+      if (node.parentElement) {
+        node = node.parentElement;
+        continue;
+      }
+      var root = typeof node.getRootNode === 'function' ? node.getRootNode() : null;
+      node = root && root.host ? root.host : null;
+    }
+    if (styleCache) {
+      for (var v = 0; v < chain.length; v += 1) styleCache.set(chain[v], false);
+    }
+    return false;
+  }
+
+  function isFocusable(el, hiddenCache, styleCache) {
     if (!el || el.disabled) return false;
     var tag = el.tagName;
     if (tag === 'INPUT' && el.type === 'hidden') return false;
@@ -210,7 +262,7 @@
       tag === 'TEXTAREA' ||
       tag === 'SUMMARY';
     if (!native && (tabindex === null || tabindex === '')) return false;
-    return !concealed(el);
+    return !concealed(el, hiddenCache, styleCache);
   }
 
   var FOCUSABLE_SELECTOR = 'button, a[href], input, select, textarea, summary, [tabindex]';
@@ -270,18 +322,22 @@
     return out;
   }
 
-  function collectFocusable(root, out) {
+  function collectFocusable(root, out, hiddenCache, styleCache) {
     if (!root || !root.querySelectorAll) return;
+    if (!hiddenCache && typeof Map === 'function') hiddenCache = new Map();
+    if (!styleCache && typeof Map === 'function') styleCache = new Map();
     var nodes = root.querySelectorAll(FOCUSABLE_SELECTOR);
     for (var i = 0; i < nodes.length; i += 1) {
-      if (isFocusable(nodes[i])) out.push(nodes[i]);
+      if (isFocusable(nodes[i], hiddenCache, styleCache)) out.push(nodes[i]);
     }
     // A focusable host is one tab stop. Enter and Space activate it
     // (see onActivate); arrows do not walk into its shadow. An open
     // dialog is its own root.
     var hosts = hostsIn(root);
     for (var j = 0; j < hosts.length; j += 1) {
-      if (!isFocusable(hosts[j])) collectFocusable(hosts[j].shadowRoot, out);
+      if (!isFocusable(hosts[j], hiddenCache, styleCache)) {
+        collectFocusable(hosts[j].shadowRoot, out, hiddenCache, styleCache);
+      }
     }
   }
 
@@ -379,7 +435,7 @@
     if (origin.width >= 2 && origin.height >= 2) {
       for (var i = 0; i < list.length; i += 1) {
         var el = list[i];
-        if (el === from || poorArrowTarget(el) || manualArrows(el)) continue;
+        if (el === from || manualArrows(el)) continue;
         var rect = el.getBoundingClientRect();
         if (rect.width < 2 || rect.height < 2) continue;
         var ahead = vertical
@@ -401,10 +457,10 @@
           ? rect.left + rect.width / 2 - (origin.left + origin.width / 2)
           : rect.top + rect.height / 2 - (origin.top + origin.height / 2);
         var score = Math.max(0, primary) + Math.abs(secondary) * 0.15;
-        if (score < bestScore) {
-          bestScore = score;
-          best = el;
-        }
+        if (score >= bestScore) continue;
+        if (poorArrowTarget(el)) continue;
+        bestScore = score;
+        best = el;
       }
     }
     if (!best) {
@@ -671,6 +727,12 @@
   };
 
   trackShadowHosts();
+  // When remote.js runs in <head> before <body> exists, attachShadow is
+  // already wrapped before any page element can create a shadow root, so
+  // we never need a full-DOM querySelectorAll('*') scan on the first arrow.
+  if (document.readyState === 'loading' && !document.body) {
+    shadowHostsSeeded = true;
+  }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', focusInitial);
   } else {
