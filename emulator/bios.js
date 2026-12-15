@@ -143,19 +143,44 @@
   }
 
   /**
-   * Ensure the core sees the canonical BIOS filename. For PS1, keep the
-   * uploaded name when the user supplies a different region BIOS
-   * (scph5500 / scph5502) so pcsx_rearmed can sniff it.
+   * Ensure the core sees the canonical BIOS filename. For consoles with
+   * region-specific BIOS filenames (PS1, Sega CD, or any console with
+   * `biosOptions`), keep the uploaded `.bin` filename so the core can
+   * match the disc's region (e.g. scph5500.bin, bios_CD_J.bin).
    */
   function normalizeBiosFile(file, cfg) {
     const wanted = (cfg && cfg.biosFileName) || 'bios.bin';
+    const allowsRegionName =
+      cfg &&
+      (cfg.id === 'ps1' ||
+        cfg.id === 'segacd' ||
+        (Array.isArray(cfg.biosOptions) && cfg.biosOptions.length > 0));
     const keepUploadedName =
-      cfg && cfg.id === 'ps1' && /\.bin$/i.test(file.name || '') && file.name !== wanted;
+      allowsRegionName && /\.bin$/i.test(file.name || '') && file.name !== wanted;
     const name = keepUploadedName ? file.name : wanted;
     if (file.name === name) return file;
     return new File([file], name, {
       type: file.type || biosMimeType(cfg, name)
     });
+  }
+
+  function findBiosOption(cfg, matcher) {
+    if (!cfg || !Array.isArray(cfg.biosOptions) || !cfg.biosOptions.length) return null;
+    if (typeof matcher === 'function') return cfg.biosOptions.find(matcher) || null;
+    return cfg.biosOptions.find((opt) => opt.id === matcher) || null;
+  }
+
+  function syncBiosSelectUi(cfg) {
+    const select = document.getElementById('biosSelect');
+    if (!select || !cfg || !Array.isArray(cfg.biosOptions) || !cfg.biosOptions.length) return;
+    if (!activeBiosFile) return;
+    const matched = findBiosOption(
+      cfg,
+      (opt) => opt.fileName && opt.fileName.toLowerCase() === activeBiosFile.name.toLowerCase()
+    );
+    if (matched && select.value !== matched.id) {
+      select.value = matched.id;
+    }
   }
 
   function biosCanAutoLoad(cfg) {
@@ -179,6 +204,7 @@
       status.dataset.ready = '1';
       if (clearBtn) clearBtn.hidden = false;
       setLoadBiosVisible(false);
+      syncBiosSelectUi(cfg);
     } else {
       const name = (cfg && cfg.biosFileName) || 'bios.bin';
       status.textContent =
@@ -224,8 +250,9 @@
   }
 
   /** Prefer biosIaBaseUrl (PS1); fall back to game iaBaseUrl (Neo Geo). */
-  function biosIaUrl(cfg) {
-    if (!cfg || !cfg.biosFileName) return null;
+  function biosIaUrl(cfg, option) {
+    const fileName = (option && option.fileName) || (cfg && cfg.biosFileName);
+    if (!cfg || !fileName) return null;
     // A multi-file BIOS is packed locally; there is no single remote zip.
     if (Array.isArray(cfg.biosIaFiles) && cfg.biosIaFiles.length) return null;
     const baseRaw = cfg.biosIaBaseUrl || (cfg.iaExternalDownload ? null : cfg.iaBaseUrl);
@@ -234,7 +261,8 @@
     const base = bases.find(Boolean);
     if (!base) return null;
     // Nested IA zip paths use biosIaFileName (e.g. PlayStation Bios.zip/SCPH-7001.bin).
-    const remoteName = cfg.biosIaFileName || cfg.biosFileName;
+    const remoteName =
+      (option && (option.iaFileName || option.fileName)) || cfg.biosIaFileName || cfg.biosFileName;
     return `${String(base).replace(/\/$/, '')}/${remoteName}`;
   }
 
@@ -243,8 +271,8 @@
     return lib ? lib.fetchBundle(cfg, files, setBiosProgress) : null;
   }
 
-  async function fetchBiosFromIa(cfg) {
-    const bundle = biosBundleFiles(cfg);
+  async function fetchBiosFromIa(cfg, option) {
+    const bundle = !option ? biosBundleFiles(cfg) : null;
     if (bundle) {
       const loadBtn = document.getElementById('loadBiosBtn');
       if (loadBtn) loadBtn.disabled = true;
@@ -254,17 +282,20 @@
         if (loadBtn) loadBtn.disabled = false;
       }
     }
-    const url = biosIaUrl(cfg);
+    const url = biosIaUrl(cfg, option);
     if (!url) return null;
     await ensureProxy().catch(() => {});
     if (!window.proxyService) return null;
 
+    const targetFileName = (option && option.fileName) || cfg.biosFileName;
     const loadBtn = document.getElementById('loadBiosBtn');
+    const select = document.getElementById('biosSelect');
     if (loadBtn) loadBtn.disabled = true;
+    if (select) select.disabled = true;
 
     // PS1 SCPH dumps are a fixed 512 KiB — use as progress total when proxies
     // omit Content-Length.
-    const knownTotal = /\.bin$/i.test(cfg.biosFileName || '') ? cfg.biosMinBytes || 512 * 1024 : 0;
+    const knownTotal = /\.bin$/i.test(targetFileName || '') ? cfg.biosMinBytes || 512 * 1024 : 0;
 
     try {
       let blob;
@@ -272,7 +303,7 @@
         blob = await window.proxyService.fetchBinaryStream(url, {
           headers: { Accept: 'application/octet-stream,*/*' },
           maxRetries: 3,
-          contentType: biosMimeType(cfg, cfg.biosFileName),
+          contentType: biosMimeType(cfg, targetFileName),
           onProgress: (p) => {
             const total = p.total > 0 ? p.total : knownTotal;
             setBiosProgress(p.received, total);
@@ -287,19 +318,20 @@
           validateBinary: (bytes) => looksLikeBiosPayload(cfg, bytes)
         });
         if (!data) return null;
-        blob = new Blob([data], { type: biosMimeType(cfg, cfg.biosFileName) });
+        blob = new Blob([data], { type: biosMimeType(cfg, targetFileName) });
       }
 
       const bytes = new Uint8Array(await blob.arrayBuffer());
       if (!looksLikeBiosPayload(cfg, bytes)) return null;
       setBiosProgress(bytes.length, bytes.length);
-      // Persist under the canonical EmulatorJS name (scph5501.bin), even when
-      // the IA object path used a different SCPH revision.
-      return new File([bytes], cfg.biosFileName, {
-        type: biosMimeType(cfg, cfg.biosFileName)
+      // Persist under the canonical EmulatorJS name (e.g. scph5501.bin or
+      // bios_CD_J.bin), even when the IA object path used a different filename.
+      return new File([bytes], targetFileName, {
+        type: biosMimeType(cfg, targetFileName)
       });
     } finally {
       if (loadBtn) loadBtn.disabled = false;
+      if (select) select.disabled = false;
     }
   }
 
@@ -361,6 +393,7 @@
     const biosInput = document.getElementById('biosFileInput');
     const loadBiosBtn = document.getElementById('loadBiosBtn');
     const clearBiosBtn = document.getElementById('clearBiosBtn');
+    const biosSelect = document.getElementById('biosSelect');
 
     const key = cfg.biosStorageKey || cfg.id;
     activeBiosFile = null;
@@ -403,6 +436,46 @@
           statusBiosError('Could not save BIOS in this browser. Try again.');
         }
       };
+    }
+
+    if (biosSelect && Array.isArray(cfg.biosOptions) && cfg.biosOptions.length > 1) {
+      biosSelect.addEventListener('change', async () => {
+        const option = findBiosOption(cfg, biosSelect.value);
+        if (!option) return;
+        if (
+          activeBiosFile &&
+          option.fileName &&
+          activeBiosFile.name.toLowerCase() === option.fileName.toLowerCase()
+        ) {
+          return;
+        }
+        setBiosProgress(
+          0,
+          /\.bin$/i.test(option.fileName || '') ? cfg.biosMinBytes || 512 * 1024 : 0
+        );
+        try {
+          const file = await fetchBiosFromIa(cfg, option);
+          if (!file) throw new Error('Empty BIOS download');
+          const normalized = normalizeBiosFile(file, cfg);
+          try {
+            await saveBiosToIdb(key, normalized);
+          } catch (err) {
+            console.warn('BIOS IndexedDB save failed:', err);
+          }
+          activeBiosFile = normalized;
+          updateBiosStatusUi(cfg);
+        } catch (err) {
+          console.warn('BIOS region switch failed:', err);
+          const progress = document.getElementById('biosProgress');
+          if (progress) progress.hidden = true;
+          statusBiosError(
+            `Could not fetch ${
+              option.fileName || cfg.biosFileName
+            }. Load it manually, then try again.`
+          );
+          syncBiosSelectUi(cfg);
+        }
+      });
     }
 
     if (clearBiosBtn) {

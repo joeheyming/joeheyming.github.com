@@ -221,8 +221,28 @@
       biosMinBytes: 128 * 1024,
       biosIaBaseUrl: 'https://archive.org/download/SEGACDBIOS/Sega%20Mega%20CD%20BIOS.zip',
       biosIaFileName: 'Sega Mega CD BIOS/Sega CD (U) - Model 1 v1.10 (1992).bin',
+      biosOptions: [
+        {
+          id: 'us',
+          label: 'US (bios_CD_U.bin)',
+          fileName: 'bios_CD_U.bin',
+          iaFileName: 'Sega Mega CD BIOS/Sega CD (U) - Model 1 v1.10 (1992).bin'
+        },
+        {
+          id: 'eu',
+          label: 'EU (bios_CD_E.bin)',
+          fileName: 'bios_CD_E.bin',
+          iaFileName: 'Sega Mega CD BIOS/Mega-CD (E) - Model 1 v1.00 (1992).bin'
+        },
+        {
+          id: 'jp',
+          label: 'JP (bios_CD_J.bin)',
+          fileName: 'bios_CD_J.bin',
+          iaFileName: 'Sega Mega CD BIOS/Mega-CD (J) - Model 1 v1.00p (1991).bin'
+        }
+      ],
       biosHelp:
-        'US BIOS (bios_CD_U.bin) — load once if auto-download fails, then it stays in this browser. EU/JP: bios_CD_E.bin / bios_CD_J.bin.',
+        'Pick US, EU, or JP BIOS above, or clear and load your own bios_CD_U.bin / bios_CD_E.bin / bios_CD_J.bin. Saved in this browser.',
       howto: [
         'Wait until BIOS says ready.',
         'Browse the disc collection, download the .zip from Internet Archive, then Load local disc.',

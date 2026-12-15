@@ -617,6 +617,22 @@ img.brand-logo {
   flex: 1 1 auto;
 }
 
+.bios-select {
+  background: var(--surface-2, var(--surface));
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.bios-select:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
 .btn-text {
   background: none;
   border: none;

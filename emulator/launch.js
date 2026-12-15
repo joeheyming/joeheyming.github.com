@@ -1008,6 +1008,16 @@
       .join('');
 
     const tv = isTv();
+    const biosSelectHtml =
+      Array.isArray(cfg.biosOptions) && cfg.biosOptions.length > 1
+        ? `<select class="bios-select" id="biosSelect" aria-label="BIOS region">
+            ${cfg.biosOptions
+              .map(
+                (opt) => `<option value="${escapeHtml(opt.id)}">${escapeHtml(opt.label)}</option>`
+              )
+              .join('')}
+          </select>`
+        : '';
     const biosPanelHtml =
       cfg.biosRequired && !tv
         ? `
@@ -1020,6 +1030,7 @@
             <p class="bios-progress-label" id="biosProgressLabel"></p>
           </div>
           <div class="bios-actions">
+            ${biosSelectHtml}
             <button class="btn btn-secondary" id="loadBiosBtn" type="button" hidden>
               <span>🧬</span>
               <span>Load BIOS (${escapeHtml(cfg.biosFileName || 'bios.bin')})</span>

@@ -151,6 +151,19 @@ describe('emulator normalizeBiosFile', () => {
     assert.equal(out.name, 'scph5500.bin');
   });
 
+  it('keeps an alternate Sega CD region BIOS filename (bios_CD_J.bin / bios_CD_E.bin)', () => {
+    for (const name of ['bios_CD_J.bin', 'bios_CD_E.bin']) {
+      const file = new window.File([new Uint8Array(64)], name, {
+        type: 'application/octet-stream'
+      });
+      const out = bios.normalizeBiosFile(file, {
+        id: 'segacd',
+        biosFileName: 'bios_CD_U.bin'
+      });
+      assert.equal(out.name, name);
+    }
+  });
+
   it('still renames a non-.bin PS1 upload to the canonical name', () => {
     const file = new window.File([new Uint8Array(64)], 'bios.dump', {
       type: 'application/octet-stream'
@@ -198,6 +211,18 @@ describe('emulator looksLikeBiosPayload', () => {
     );
     assert.equal(saturn.includes('%2F'), false);
     assert.equal(segacd.includes('%2F'), false);
+
+    const jpOption = consoles.segacd.biosOptions.find((o) => o.id === 'jp');
+    const euOption = consoles.segacd.biosOptions.find((o) => o.id === 'eu');
+    assert.ok(jpOption && euOption, 'segacd should define eu and jp biosOptions');
+    assert.equal(
+      bios.biosIaUrl(consoles.segacd, jpOption),
+      'https://archive.org/download/SEGACDBIOS/Sega%20Mega%20CD%20BIOS.zip/Sega Mega CD BIOS/Mega-CD (J) - Model 1 v1.00p (1991).bin'
+    );
+    assert.equal(
+      bios.biosIaUrl(consoles.segacd, euOption),
+      'https://archive.org/download/SEGACDBIOS/Sega%20Mega%20CD%20BIOS.zip/Sega Mega CD BIOS/Mega-CD (E) - Model 1 v1.00 (1992).bin'
+    );
   });
 
   it('packs the two Dreamcast BIOS dumps into the zip Flycast reads', () => {
@@ -340,6 +365,26 @@ describe('emulator looksLikeBiosPayload', () => {
 
     bios.updateBiosStatusUi({ biosFileName: 'custom.bin' });
     assert.equal(loadBtn.hidden, false);
+    bios.setActiveFile(null);
+  });
+
+  it('syncs the BIOS region selector to the active BIOS filename', () => {
+    window.document.body.innerHTML = `
+      <p id="biosStatus"></p>
+      <select id="biosSelect">
+        <option value="us">US</option>
+        <option value="eu">EU</option>
+        <option value="jp">JP</option>
+      </select>
+      <button id="loadBiosBtn" hidden></button>
+      <button id="clearBiosBtn" hidden></button>
+      <div id="biosProgress" hidden></div>
+    `;
+    const cfg = window.EMULATOR_CONSOLES.segacd;
+    bios.setActiveFile(new window.File([new Uint8Array(128)], 'bios_CD_J.bin'));
+    bios.updateBiosStatusUi(cfg);
+    assert.equal(window.document.getElementById('biosSelect').value, 'jp');
+    assert.match(window.document.getElementById('biosStatus').textContent, /bios_CD_J\.bin/);
     bios.setActiveFile(null);
   });
 
