@@ -2875,5 +2875,31 @@
     "shareCategory": "game",
     "appTier": "experience",
     "geo": true
+  },
+  {
+    "id": "solitaire",
+    "name": "Solitaire 🃏",
+    "shortName": "Solitaire",
+    "description": "Classic Klondike card game on green felt",
+    "detailedDescription": "Play classic Klondike Solitaire in your browser. Supports Draw 1 and Draw 3, drag-and-drop or click-to-move, undo, hints, auto-complete, and a classic bouncing-cards win celebration.",
+    "icon": "🃏",
+    "path": "./solitaire/",
+    "category": "game",
+    "gradient": "from-emerald-600/20 to-green-800/20",
+    "border": "border-emerald-700/30 hover:border-emerald-600/50",
+    "taskbarGradient": "from-emerald-700 to-green-900",
+    "taskbarText": "text-white",
+    "defaultWidth": 1000,
+    "defaultHeight": 760,
+    "tags": ["card", "solitaire", "klondike", "patience", "classic", "puzzle"],
+    "related": ["mahjongg", "minesweeper", "sudoku", "2048"],
+    "shareCategory": "game",
+    "pwaShortcut": {
+      "name": "Solitaire",
+      "short_name": "Solitaire",
+      "description": "Classic Klondike Solitaire in your browser"
+    },
+    "appTier": "experience",
+    "geo": true
   }
 ]

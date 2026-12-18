@@ -1484,6 +1484,12 @@ const PAGES = [
     url: `${BASE_URL}/emulator/gamecube/`,
     output: 'emulator/gamecube/gamecube-preview.png',
     title: 'GameCube'
+  },
+  // --- synced from apps-registry.json ---
+  {
+    url: `${BASE_URL}/solitaire/`,
+    output: 'solitaire/solitaire-preview.png',
+    title: 'Solitaire'
   }
 ];
 

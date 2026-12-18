@@ -221,6 +221,12 @@
       "short_name": "Mahjongg",
       "description": "Match free tiles and clear the board",
       "url": "/mahjongg/"
+    },
+    {
+      "name": "Solitaire",
+      "short_name": "Solitaire",
+      "description": "Classic Klondike Solitaire in your browser",
+      "url": "/solitaire/"
     }
   ]
 }
