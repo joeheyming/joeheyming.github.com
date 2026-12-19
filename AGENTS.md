@@ -142,7 +142,7 @@ When adding or fixing an app for Search:
 3. **`npm run sync:catalog`** — updates `sitemap.xml`, `manifest.json` shortcuts, and missing `generate-previews.js` PAGES rows.
 4. **`robots.txt`** — site-wide allow (already points to `sitemap.xml` at the root).
 5. **Preview PNG** — generate via `generate-previews.js` for `og:image` / `twitter:image`.
-6. **After deploy** — URL Inspection in Search Console: **Test live URL** → confirm "Indexing allowed: Yes" → **Request indexing** (~10 requests/day per property). Helper scripts live in `scripts/gsc-inspect-url.sh` and `scripts/gsc-continue.sh`.
+6. **After deploy** — URL Inspection in Search Console: **Test live URL** → confirm "Indexing allowed: Yes" → **Request indexing** (~10 requests/day per property). Helper scripts `scripts/gsc-inspect-url.sh` and `scripts/gsc-continue.sh` are local-only (gitignored); ask the maintainer for copies.
 
 ### Common live-test failures
 

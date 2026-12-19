@@ -110,13 +110,7 @@ export class MainPageController {
       overlay.setCancelHandler(() => this.handleBackToBrowser());
     }
 
-    const settingsBtn = document.getElementById('settings-btn');
     const settingsSheet = document.getElementById('settings-sheet');
-    if (settingsBtn && settingsSheet) {
-      settingsBtn.addEventListener('click', () => {
-        settingsSheet.toggle();
-      });
-    }
 
     // Keyboard shortcut for restart (R key)
     document.addEventListener('keydown', (e) => {

@@ -47,6 +47,30 @@ function openLibrary() {
     });
 }
 
+function toggleSettingsSheet() {
+  const sheet = document.getElementById('settings-sheet');
+  if (!sheet) return;
+  if (typeof (/** @type {{ toggle?: () => void }} */ (sheet).toggle) === 'function') {
+    /** @type {{ toggle: () => void }} */ (sheet).toggle();
+    return;
+  }
+  void import('./settings-sheet.js')
+    .then(() => {
+      if (typeof (/** @type {{ toggle?: () => void }} */ (sheet).toggle) === 'function') {
+        /** @type {{ toggle: () => void }} */ (sheet).toggle();
+      }
+    })
+    .catch((error) => {
+      const detail = error instanceof Error ? error.message : 'Key settings did not load.';
+      showHomeNotice(`${detail} Refresh the page and try again.`);
+    });
+}
+
+const settingsBtn = document.getElementById('settings-btn');
+if (settingsBtn) {
+  settingsBtn.addEventListener('click', toggleSettingsSheet);
+}
+
 bindHomeScreen({
   onBrowse: openLibrary,
   onOpenFile: (file) => {

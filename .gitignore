@@ -52,3 +52,11 @@ node_modules
 /doom/Castlevania.ipk3
 /doom/sonicdoom-legacy.pk3
 scripts/ralph/.last-branch
+
+# GSC continue helper: personal automation, kept local only.
+/scripts/gsc-continue.sh
+
+# Ralph agent loop (PhotoCraft work logs, personal paths): kept local only.
+/scripts/ralph/
+# GSC inspect helper: personal Search Console automation, kept local only.
+/scripts/gsc-inspect-url.sh
