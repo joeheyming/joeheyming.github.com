@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as gamepadCore from '../gamepad-core.js';
 import { appWindow, loadClassic } from './load-app-script.mjs';
+import { PROFILES, makePad } from './fixtures/gamepads.mjs';
 
 /**
  * key-sheet.js is a classic script. Its gamepad-core import is an ES module
@@ -19,10 +20,9 @@ async function load() {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** A standard-layout pad. `pressed` lists button indices held down. */
-function pad(pressed = [], axes = [0, 0, 0, 0]) {
-  const buttons = Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i) }));
-  return { index: 0, id: 'Xbox Wireless Controller', mapping: 'standard', buttons, axes };
+/** A standard Xbox-style pad. `pressed` lists button indices held down. */
+function pad(pressed = [], axes) {
+  return makePad('xboxStandard', { pressed, ...(axes ? { axes } : {}) });
 }
 
 describe('pad press detection', () => {
@@ -163,5 +163,42 @@ describe('pad capture on the Keys sheet', () => {
 
     chip.click();
     window.close();
+  });
+});
+
+describe('pad capture across controller profiles', () => {
+  for (const name of Object.keys(PROFILES)) {
+    it(`${name}: resting, the pad captures nothing`, async () => {
+      const { emulatorKeySheet: sheet } = await load();
+      const rest = makePad(name);
+      assert.equal(sheet.padPress(sheet.padHeld([rest]), [rest]), null);
+    });
+
+    it(`${name}: a press of button 0 is captured as BUTTON_1`, async () => {
+      const { emulatorKeySheet: sheet } = await load();
+      const rest = makePad(name);
+      const pressed = makePad(name, { pressed: [0] });
+      assert.equal(sheet.padPress(sheet.padHeld([rest]), [pressed]), 'BUTTON_1');
+    });
+  }
+
+  it('xboxDirectInput: a trigger resting at -1 is not a press until it is pulled', async () => {
+    const { emulatorKeySheet: sheet } = await load();
+    const rest = makePad('xboxDirectInput');
+    const baseline = sheet.padHeld([rest]);
+    const pulled = makePad('xboxDirectInput', { axes: [0, 0, 0, 0, 1, -1] });
+    assert.equal(sheet.padPress(baseline, [rest]), null);
+    assert.equal(sheet.padPress(baseline, [pulled]), 'EXTRA_STICK_4:+1');
+  });
+
+  it('eightBitdoHat: the D-pad hat resting near 1.29 is not a press, but pushing it is', async () => {
+    const { emulatorKeySheet: sheet } = await load();
+    const rest = makePad('eightBitdoHat');
+    const baseline = sheet.padHeld([rest]);
+    const up = makePad('eightBitdoHat', {
+      axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, -1]
+    });
+    assert.equal(sheet.padPress(baseline, [rest]), null);
+    assert.equal(sheet.padPress(baseline, [up]), 'EXTRA_STICK_9:-1');
   });
 });

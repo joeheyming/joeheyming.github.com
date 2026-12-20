@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { STANDARD_PROFILE_NAMES, makePad } from './fixtures/gamepads.mjs';
 import {
   STANDARD_BUTTONS,
   axisCurve,
@@ -141,5 +142,45 @@ describe('gamepad controller lifecycle', () => {
     controller.enable();
     assert.equal(controller.isActive, true);
     assert.equal(queued.length, 2);
+  });
+});
+
+describe('controller profiles through the standard snapshot', () => {
+  for (const name of STANDARD_PROFILE_NAMES) {
+    it(`${name}: a pad at rest holds no buttons and reads centered`, () => {
+      const snapshot = standardSnapshot(makePad(name));
+      assert.deepEqual(
+        Object.entries(snapshot.buttons).filter(([, down]) => down),
+        []
+      );
+      assert.deepEqual(Object.values(snapshot.axes), [0, 0, 0, 0]);
+    });
+
+    it(`${name}: pressing south reads as south and nothing else`, () => {
+      const snapshot = standardSnapshot(makePad(name, { pressed: [STANDARD_BUTTONS.SOUTH] }));
+      assert.deepEqual(
+        Object.entries(snapshot.buttons)
+          .filter(([, down]) => down)
+          .map(([key]) => key),
+        ['south']
+      );
+    });
+
+    it(`${name}: a partly pulled trigger reads as pressed`, () => {
+      const snapshot = standardSnapshot(
+        makePad(name, { values: { [STANDARD_BUTTONS.RIGHT_TRIGGER]: 0.6 } })
+      );
+      assert.equal(snapshot.buttons.rightTrigger, true);
+    });
+  }
+
+  it('finds a DualShock that Chrome parks in slot 1', () => {
+    const pad = makePad('dualshockStandard', { index: 1 });
+    assert.equal(firstConnectedPad([null, pad]), pad);
+  });
+
+  it('keeps worn-stick drift inside the deadzone', () => {
+    const snapshot = standardSnapshot(makePad('driftingXbox'));
+    assert.deepEqual(Object.values(snapshot.axes), [0, 0, 0, 0]);
   });
 });
