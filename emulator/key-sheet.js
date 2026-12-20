@@ -1,9 +1,10 @@
 // Keys sheet for the /emulator/ play path. The Keys chip in the top-right
-// cluster opens it. Each console button is a row: click its key, press a
-// new one. Console buttons are written into EmulatorJS's own control map
-// (the one its Control Settings menu edits, saved per game in this
-// browser), so there is one set of bindings. Save, load, fast forward, and
-// the Keys toggle are this site's shortcuts and live in ejs-mount.js.
+// cluster opens it. Each console button is a row with two cells: click its
+// key and press a new one, or click its pad button and press a gamepad
+// button. Both are written into EmulatorJS's own control map (the one its
+// Control Settings menu edits, saved per game in this browser), so there is
+// one set of bindings. Save, load, fast forward, and the Keys toggle are this
+// site's shortcuts and live in ejs-mount.js.
 (function () {
   'use strict';
 
@@ -66,6 +67,124 @@
     22: 'down',
     23: 'up'
   };
+
+  /** EmulatorJS's gamepad button names, by standard Gamepad button index. */
+  const PAD_BUTTON_NAMES = {
+    0: 'BUTTON_1',
+    1: 'BUTTON_2',
+    2: 'BUTTON_3',
+    3: 'BUTTON_4',
+    4: 'LEFT_TOP_SHOULDER',
+    5: 'RIGHT_TOP_SHOULDER',
+    6: 'LEFT_BOTTOM_SHOULDER',
+    7: 'RIGHT_BOTTOM_SHOULDER',
+    8: 'SELECT',
+    9: 'START',
+    10: 'LEFT_STICK',
+    11: 'RIGHT_STICK',
+    12: 'DPAD_UP',
+    13: 'DPAD_DOWN',
+    14: 'DPAD_LEFT',
+    15: 'DPAD_RIGHT'
+  };
+
+  const PAD_AXIS_NAMES = ['LEFT_STICK_X', 'LEFT_STICK_Y', 'RIGHT_STICK_X', 'RIGHT_STICK_Y'];
+
+  /**
+   * Same press point EmulatorJS uses for an axis. Passed to gamepad-core as
+   * both the button threshold and the axis dead zone.
+   */
+  const PAD_AXIS_PRESS = 0.5;
+
+  /**
+   * gamepad-core.js is an ES module and this file is a classic script, so it
+   * is imported on demand: when the Keys sheet opens, and again before a pad
+   * capture starts. Until it resolves, pad inputs read as nothing.
+   * @type {{ buttonDown: (button: unknown, threshold?: number) => boolean, axisDigital: (value: number, deadzone?: number) => number, readGamepads: (nav?: Navigator) => (Gamepad | null)[] } | null}
+   */
+  let padCore = null;
+  /** @type {Promise<void> | null} */
+  let padCoreLoad = null;
+
+  /** @returns {Promise<void>} */
+  function loadPadCore() {
+    if (!padCoreLoad) {
+      padCoreLoad = import('/gamepad-core.js').then(
+        (mod) => {
+          padCore = mod;
+        },
+        (err) => {
+          padCoreLoad = null;
+          throw err;
+        }
+      );
+    }
+    return padCoreLoad;
+  }
+
+  /** @param {number} index */
+  function padButtonLabel(index) {
+    return PAD_BUTTON_NAMES[index] || 'GAMEPAD_' + index;
+  }
+
+  /**
+   * Every pad input held or pushed past the press point right now, keyed so a
+   * press can be told apart from one that was already down when capture began.
+   * @param {(Gamepad | null)[]} pads
+   * @returns {{ key: string, label: string }[]}
+   */
+  function padInputs(pads) {
+    const inputs = [];
+    if (!padCore) return inputs;
+    (pads || []).forEach((pad, slot) => {
+      if (!pad) return;
+      (pad.buttons || []).forEach((button, index) => {
+        if (padCore.buttonDown(button, PAD_AXIS_PRESS)) {
+          inputs.push({ key: slot + ':b' + index, label: padButtonLabel(index) });
+        }
+      });
+      (pad.axes || []).forEach((value, index) => {
+        const direction = padCore.axisDigital(value, PAD_AXIS_PRESS);
+        if (direction) {
+          const sign = direction > 0 ? '+1' : '-1';
+          const name = PAD_AXIS_NAMES[index] || 'EXTRA_STICK_' + index;
+          inputs.push({ key: slot + ':a' + index + sign, label: name + ':' + sign });
+        }
+      });
+    });
+    return inputs;
+  }
+
+  /**
+   * The first pad input that was not already down in the baseline, or null.
+   * @param {Set<string>} baseline keys from padInputs when capture began
+   * @param {(Gamepad | null)[]} pads
+   * @returns {string | null} EmulatorJS's label, such as BUTTON_2 or LEFT_STICK_X:+1
+   */
+  function padPress(baseline, pads) {
+    for (const input of padInputs(pads)) {
+      if (!baseline.has(input.key)) return input.label;
+    }
+    return null;
+  }
+
+  /**
+   * @param {(Gamepad | null)[]} pads
+   * @returns {Set<string>}
+   */
+  function padHeld(pads) {
+    return new Set(padInputs(pads).map((input) => input.key));
+  }
+
+  /**
+   * @param {string} value a saved label such as BUTTON_2, or ''
+   * @returns {string} text for the sheet
+   */
+  function padLabelText(value) {
+    if (!value) return 'None';
+    const text = String(value).replace(/_/g, ' ').replace(':', ' ').toLowerCase();
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
 
   /** Consoles whose left stick is how you walk. */
   const STICK_CORES = new Set(['n64', 'psx', 'psp', 'flycast']);
@@ -295,6 +414,17 @@
     }
   }
 
+  /**
+   * @param {number} button
+   * @returns {string} the pad button's name in the sheet, or a dash before the game runs
+   */
+  function padText(button) {
+    const emu = liveEmulator();
+    if (!emu) return '—';
+    const control = emu.controls[0][button];
+    return padLabelText(control && control.value2 ? String(control.value2) : '');
+  }
+
   function escapeHtml(value) {
     return String(value).replace(
       /[&<>"']/g,
@@ -316,11 +446,129 @@
     );
   }
 
-  /** @type {{ cfg: object, rows: object[], root: HTMLElement, sheet: HTMLElement, listening: string | null, hint: string, swallowUp: number } | null} */
+  /** @type {{ cfg: object, rows: object[], root: HTMLElement, chip: HTMLElement, sheet: HTMLElement, listening: string | null, hint: string, swallowUp: number, padTimer: number, padBaseline: Set<string> | null } | null} */
   let state = null;
 
   function findRow(id) {
     return state ? state.rows.find((row) => rowId(row) === id) || null : null;
+  }
+
+  /** @param {string | null} id */
+  function isPadId(id) {
+    return typeof id === 'string' && id.indexOf('pad:') === 0;
+  }
+
+  /**
+   * The row a sheet id belongs to. A pad id (pad:N) names the same button row
+   * as its keyboard id (button:N).
+   * @param {string} id
+   */
+  function rowForId(id) {
+    return findRow(isPadId(id) ? 'button:' + id.slice(4) : id);
+  }
+
+  /** @returns {(Gamepad | null)[]} */
+  function readPads() {
+    if (!padCore) return [];
+    return Array.from(padCore.readGamepads(navigator));
+  }
+
+  /**
+   * Bumped whenever a capture stops, so a module load that resolves after the
+   * user has moved on does not start polling for a row that is no longer waiting.
+   */
+  let padSession = 0;
+
+  function stopPadCapture() {
+    padSession += 1;
+    if (!state) return;
+    if (state.padTimer) window.clearInterval(state.padTimer);
+    state.padTimer = 0;
+    state.padBaseline = null;
+  }
+
+  /**
+   * Poll the pads until one input goes down that was not already held when
+   * capture began. Called by the timer, and directly by tests.
+   * @returns {boolean} true when a press was captured
+   */
+  function tickPadCapture() {
+    if (!state || !state.padBaseline || !isPadId(state.listening)) return false;
+    const label = padPress(state.padBaseline, readPads());
+    if (!label) return false;
+    const id = state.listening;
+    assignPad(id, label);
+    render();
+    refocus(`[data-bind="${id}"]`);
+    return true;
+  }
+
+  /**
+   * Begin polling once gamepad-core has loaded. The baseline is whatever is
+   * already held at that moment, so a button held down before this point is
+   * never captured.
+   */
+  function startPadCapture() {
+    stopPadCapture();
+    if (!state) return;
+    const session = padSession;
+    loadPadCore().then(
+      () => {
+        if (!state || session !== padSession || !isPadId(state.listening)) return;
+        state.padBaseline = padHeld(readPads());
+        state.padTimer = window.setInterval(tickPadCapture, 25);
+      },
+      () => {
+        if (!state || session !== padSession) return;
+        state.hint = 'Gamepad support did not load. Try again.';
+        state.listening = null;
+        render();
+      }
+    );
+  }
+
+  /**
+   * Switch which row is waiting for input, and stop any pad polling left over
+   * from the previous one.
+   * @param {string | null} id
+   */
+  function setListening(id) {
+    stopPadCapture();
+    if (!state) return;
+    state.listening = id;
+    if (isPadId(id)) startPadCapture();
+  }
+
+  /**
+   * Write a pad label into EmulatorJS's control map, the same field its own
+   * Control Settings writes. Takes the label from any other button first.
+   * @param {string} id
+   * @param {string} label a label such as BUTTON_2, or '' to clear
+   */
+  function assignPad(id, label) {
+    const row = rowForId(id);
+    if (!row || row.button == null) return;
+    const emu = liveEmulator();
+    stopPadCapture();
+    state.listening = null;
+    if (!emu) return;
+    const moved = [];
+    if (label) {
+      for (let button = 0; button < 30; button += 1) {
+        const control = emu.controls[0][button];
+        if (!control || button === row.button || control.value2 !== label) continue;
+        const other = state.rows.find((r) => r.button === button);
+        if (other) moved.push(other.label);
+        control.value2 = '';
+      }
+    }
+    if (!emu.controls[0][row.button]) emu.controls[0][row.button] = {};
+    emu.controls[0][row.button].value2 = label;
+    persistEmulator();
+    if (!label) state.hint = `${row.label} has no pad button now.`;
+    else if (moved.length) {
+      state.hint = `${row.label} is ${padLabelText(label)}. Took it from ${moved.join(', ')}.`;
+    } else state.hint = `${row.label} is ${padLabelText(label)}.`;
   }
 
   /**
@@ -402,13 +650,14 @@
     }
     const api = mountApi();
     if (api && typeof api.resetSiteKeys === 'function') api.resetSiteKeys();
-    state.listening = null;
-    state.hint = 'Default keys are back.';
+    setListening(null);
+    state.hint = 'Default keys and pad buttons are back.';
   }
 
   function render() {
     if (!state) return;
     const editable = !!liveEmulator() || !state.cfg.ejsCore;
+    const padDisabled = liveEmulator() ? '' : ' disabled';
     const list = state.rows
       .map((row) => {
         if (row.note != null) {
@@ -419,15 +668,23 @@
         }
         const id = rowId(row);
         const listening = state.listening === id;
+        const padId = row.button != null ? 'pad:' + row.button : '';
+        const padListening = !!padId && state.listening === padId;
         const text = listening ? 'Press a key…' : keyLabel(boundKey(row));
         const disabled = editable ? '' : ' disabled';
-        return (
-          `<li class="emu-keys__row${listening ? ' is-listening' : ''}">` +
-          `<span>${escapeHtml(row.label)}</span>` +
+        const keyButton =
           `<button type="button" class="emu-keys__key" data-bind="${escapeHtml(id)}"` +
-          ` aria-label="Change ${escapeHtml(row.label)}"${disabled}>${escapeHtml(
-            text
-          )}</button></li>`
+          ` aria-label="Change ${escapeHtml(row.label)}"${disabled}>${escapeHtml(text)}</button>`;
+        const padButton = padId
+          ? `<button type="button" class="emu-keys__key emu-keys__pad" data-bind="${padId}"` +
+            ` aria-label="Change ${escapeHtml(row.label)} pad button"${padDisabled}>${escapeHtml(
+              padListening ? 'Press a pad button…' : padText(row.button)
+            )}</button>`
+          : '';
+        return (
+          `<li class="emu-keys__row${listening || padListening ? ' is-listening' : ''}">` +
+          `<span>${escapeHtml(row.label)}</span>` +
+          `<span class="emu-keys__cells">${keyButton}${padButton}</span></li>`
         );
       })
       .join('');
@@ -436,7 +693,7 @@
       state.hint ||
       (state.cfg.ejsCore
         ? editable
-          ? 'Click a key, then press the new one. Esc cancels. Delete clears it.'
+          ? 'Click a key or a pad button, then press the new one. Esc cancels. Delete clears it.'
           : 'Keys can be changed once the game is running.'
         : 'Keys the game uses.');
     state.sheet.innerHTML =
@@ -472,7 +729,9 @@
 
   function open() {
     if (!state) return;
-    state.listening = null;
+    // Fetch the pad module while the sheet is open, so a pad row click does not wait on it.
+    loadPadCore().catch(() => {});
+    setListening(null);
     state.hint = '';
     state.sheet.hidden = false;
     state.chip.setAttribute('aria-expanded', 'true');
@@ -482,7 +741,7 @@
 
   function close() {
     if (!state) return;
-    state.listening = null;
+    setListening(null);
     state.sheet.hidden = true;
     state.chip.setAttribute('aria-expanded', 'false');
     const game = document.getElementById('game');
@@ -515,9 +774,13 @@
     }
     const id = button.getAttribute('data-bind');
     if (!id) return;
-    state.listening = state.listening === id ? null : id;
-    const row = findRow(id);
-    state.hint = state.listening && row ? `Press a key for ${row.label}.` : '';
+    const row = rowForId(id);
+    setListening(state.listening === id ? null : id);
+    if (state.listening && row) {
+      state.hint = isPadId(state.listening)
+        ? `Press a pad button for ${row.label}.`
+        : `Press a key for ${row.label}.`;
+    } else state.hint = '';
     render();
     refocus(`[data-bind="${id}"]`);
   }
@@ -557,6 +820,20 @@
       event.stopImmediatePropagation();
       if (event.repeat) return;
       const id = state.listening;
+      if (isPadId(id)) {
+        // A pad row waits for a pad press. Keys only cancel it or clear it.
+        if (event.key === 'Escape' || keyCode === 27) {
+          setListening(null);
+          state.hint = 'Kept the old pad button.';
+        } else if (keyCode === 8 || keyCode === 46) {
+          assignPad(id, '');
+        } else {
+          state.hint = 'Press a pad button, or Esc to cancel.';
+        }
+        render();
+        refocus(`[data-bind="${id}"]`);
+        return;
+      }
       state.listening = null;
       if (event.key === 'Escape' || keyCode === 27) {
         state.hint = 'Kept the old key.';
@@ -622,7 +899,18 @@
     sheet.hidden = true;
     document.body.appendChild(sheet);
 
-    state = { cfg, rows, root, chip, sheet, listening: null, hint: '', swallowUp: 0 };
+    state = {
+      cfg,
+      rows,
+      root,
+      chip,
+      sheet,
+      listening: null,
+      hint: '',
+      swallowUp: 0,
+      padTimer: 0,
+      padBaseline: null
+    };
     render();
     chip.addEventListener('click', toggle);
     sheet.addEventListener('click', onSheetClick);
@@ -639,5 +927,19 @@
     return chip;
   }
 
-  window.emulatorKeySheet = { mount, bindingRows, keyLabel, toKeyCode, open, close, isOpen };
+  window.emulatorKeySheet = {
+    mount,
+    bindingRows,
+    keyLabel,
+    toKeyCode,
+    open,
+    close,
+    isOpen,
+    padInputs,
+    padPress,
+    padHeld,
+    padLabelText,
+    tickPadCapture,
+    loadPadCore
+  };
 })();

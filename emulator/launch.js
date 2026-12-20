@@ -851,17 +851,22 @@
       appendPage();
     });
 
+    const renderInput = window.debounceTask(() => render(input.value), 100);
+    const scheduleRender = () => renderInput.schedule();
+
     const open = () => {
       input.focus();
-      render(input.value);
+      if (list.hidden) render(input.value);
     };
 
     input.addEventListener('focus', () => {
       input.select();
-      render(input.value);
+      if (list.hidden) render(input.value);
     });
-    input.addEventListener('click', () => render(input.value));
-    input.addEventListener('input', () => render(input.value));
+    input.addEventListener('click', () => {
+      if (list.hidden) render(input.value);
+    });
+    input.addEventListener('input', scheduleRender);
     toggle.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       open();
@@ -902,6 +907,8 @@
     });
     input.addEventListener('blur', () => {
       if (navigating) return;
+      // A keystroke just before blur must not reopen the list after close.
+      renderInput.cancel();
       close();
       input.value = playingTitle;
     });

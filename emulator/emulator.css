@@ -873,6 +873,17 @@ img.brand-logo {
   color: #86efac;
 }
 
+.emu-keys__cells {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.emu-keys__pad {
+  min-width: 128px;
+  font-size: 12px;
+}
+
 .emu-keys__toggle {
   display: flex;
   align-items: center;

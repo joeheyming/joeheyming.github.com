@@ -172,7 +172,6 @@
     const input = /** @type {HTMLInputElement | null} */ (slot.querySelector('#game-finder-input'));
     const results = /** @type {HTMLElement | null} */ (slot.querySelector('#game-finder-results'));
     if (!form || !input || !results) return;
-    let timer = 0;
     let token = 0;
     const run = () => {
       const q = input.value;
@@ -203,18 +202,19 @@
             '<p class="game-finder-status">The library did not load. Try again.</p>';
         });
     };
+    const search = window.debounceTask(run, 300);
     input.addEventListener('input', () => {
-      clearTimeout(timer);
+      search.cancel();
       if (input.value.trim().length < 2) {
         token += 1;
         results.replaceChildren();
         return;
       }
-      timer = setTimeout(run, 300);
+      search.schedule();
     });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      clearTimeout(timer);
+      search.cancel();
       run();
     });
   }

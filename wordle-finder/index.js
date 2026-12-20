@@ -2,10 +2,6 @@
  * This file was intentionally vanilla js because I wanted a challenge
  */
 
-// `window.yieldToMain` is defined by /analytics.js (loaded sync in <head>).
-// Local ref keeps the callsite short and avoids a global lookup per await.
-var yieldToMain = window.yieldToMain;
-
 // current answer of hte day
 var currentAnswer;
 // Days since the first wordle.  Useful index for the answers
@@ -84,7 +80,9 @@ async function guess(event) {
     matchCount.removeAttribute('hidden');
   }
 
-  await yieldToMain();
+  // Waiting for the next painted frame ensures "Working…" actually renders
+  // before the entropy solver starts. A bare task yield can resume before paint.
+  await window.afterNextPaint();
 
   try {
     var filtered = filterDictionary(inputs.spots, inputs.notSpotsLetters, inputs.excluded);

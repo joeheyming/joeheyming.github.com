@@ -55,6 +55,7 @@ it('mounts live chat before the play path binds keys', async () => {
   stubRuffle(window);
   loadClassic(
     window,
+    'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
@@ -81,6 +82,7 @@ it('starts a Flash game through the lazily loaded play path', async () => {
   const loadedUrls = stubRuffle(window);
   loadClassic(
     window,
+    'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
@@ -131,6 +133,7 @@ it('the playing title opens the rest of that console’s games', async () => {
   };
   loadClassic(
     window,
+    'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
@@ -159,12 +162,52 @@ it('the playing title opens the rest of that console’s games', async () => {
   );
   input.value = 'an';
   input.dispatchEvent(new window.Event('input'));
+  await new Promise((resolve) => window.setTimeout(resolve, 130));
   options = [...window.document.querySelectorAll('#emu-game-listbox [role="option"]')];
   assert.deepEqual(
     options.map((option) => option.textContent),
     ['Another World']
   );
   assert.equal(options[0].querySelector('img').getAttribute('src'), 'data:image/png;base64,aaaa');
+  window.close();
+});
+
+it('a keystroke followed by blur does not reopen the game list', async () => {
+  const window = appWindow(PAGE, { url: 'https://joeheyming.github.io/emulator/flash/' });
+  window.crossOriginIsolated = true;
+  stubRuffle(window);
+  window.InternetArchiveRoms = function StubIa() {
+    this.fetchRomList = async () => [
+      { name: 'Game', title: 'Game' },
+      { name: 'Another', title: 'Another World' }
+    ];
+  };
+  loadClassic(
+    window,
+    'analytics.js',
+    'emulator/consoles.js',
+    'emulator/rom-acquire.js',
+    'shared/breadcrumbs.js',
+    'emulator/launch.js'
+  );
+
+  await window.launchEmulator(new window.Blob(['swf']), 'Game.swf', { tracked: true });
+  for (let i = 0; i < 5; i += 1) {
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+  }
+
+  const input = window.document.querySelector('#emu-breadcrumbs .emu-game-switch-input');
+  input.focus();
+  input.dispatchEvent(new window.Event('click'));
+  input.value = 'an';
+  input.dispatchEvent(new window.Event('input'));
+  // Leave before the 100ms render timer would fire.
+  input.dispatchEvent(new window.Event('blur'));
+  input.value = 'Game';
+  await new Promise((resolve) => window.setTimeout(resolve, 160));
+
+  assert.equal(input.getAttribute('aria-expanded'), 'false');
+  assert.equal(input.value, 'Game');
   window.close();
 });
 
@@ -181,6 +224,7 @@ it('loads another page of games when the menu is scrolled to the bottom', async 
   };
   loadClassic(
     window,
+    'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
@@ -212,6 +256,7 @@ it('keeps a game-list button on TV, where the breadcrumb bar is hidden', async (
   stubRuffle(window);
   loadClassic(
     window,
+    'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
@@ -237,6 +282,7 @@ it('hides an empty play bar and gives the game the full height', async () => {
   stubRuffle(window);
   loadClassic(
     window,
+    'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
@@ -259,7 +305,14 @@ it('shows the keyboard card on a desktop and keeps it off a phone', async () => 
     const window = appWindow(PAGE, { url: 'https://joeheyming.github.io/emulator/dreamcast/' });
     window.matchMedia = (query) => ({ matches: matches(query) });
     window.emulatorEjsMount = { mount() {} };
-    loadClassic(window, 'emulator/consoles.js', 'emulator/key-sheet.js', 'emulator/play.js');
+    loadClassic(
+      window,
+      'analytics.js',
+      'analytics.js',
+      'emulator/consoles.js',
+      'emulator/key-sheet.js',
+      'emulator/play.js'
+    );
     return window;
   }
 
@@ -383,7 +436,7 @@ it('shows the game list without waiting for the emulator runtime', async () => {
       return new Promise(() => {});
     }
   };
-  loadClassic(window, 'emulator/consoles.js', 'emulator/launch.js');
+  loadClassic(window, 'analytics.js', 'emulator/consoles.js', 'emulator/launch.js');
   await Promise.resolve();
 
   const card = window.document.getElementById('boot-card');
@@ -404,7 +457,7 @@ it('waits for isolation only when the core has no single-thread build', async ()
     settle = resolve;
   });
   window.emulatorLeanback = { whenCoiSettled: () => pending };
-  loadClassic(window, 'emulator/consoles.js', 'emulator/launch.js');
+  loadClassic(window, 'analytics.js', 'emulator/consoles.js', 'emulator/launch.js');
   await Promise.resolve();
 
   const card = window.document.getElementById('boot-card');

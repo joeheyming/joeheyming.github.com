@@ -14,6 +14,7 @@ const read = (rel) => readFileSync(join(repoRoot, rel), 'utf8');
 
 const romAcquireSrc = read('emulator/rom-acquire.js');
 const romBrowserSrc = read('emulator/rom-browser.js');
+const analyticsSrc = read('analytics.js');
 const leanbackSrc = read('emulator/leanback.js');
 const NES_CFG = {
   id: 'nes',
@@ -108,6 +109,7 @@ describe('ROM search ignores punctuation and announces the count', () => {
       url: 'https://joeheyming.github.io/emulator/nes/'
     });
     window = dom.window;
+    window.eval(analyticsSrc);
     window.eval(romAcquireSrc);
     window.eval(leanbackSrc);
     window.eval(romBrowserSrc);
@@ -260,6 +262,7 @@ describe('TV focus lands on the first ROM after the list loads', () => {
     window.crossOriginIsolated = true;
     loadClassic(
       window,
+      'analytics.js',
       'emulator/consoles.js',
       'emulator/rom-acquire.js',
       'emulator/leanback.js',

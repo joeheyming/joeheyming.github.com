@@ -11,7 +11,7 @@ function page(rel) {
   return new JSDOM(readFileSync(path.join(ROOT, rel), 'utf8')).window.document;
 }
 
-test('GBA rom list opens a window instead of painting the whole collection', () => {
+test('GBA rom list opens a window instead of painting the whole collection', async () => {
   const dom = new JSDOM('<!doctype html><body></body>', {
     url: 'http://localhost/emulator/gba/',
     runScripts: 'outside-only'
@@ -19,6 +19,8 @@ test('GBA rom list opens a window instead of painting the whole collection', () 
   dom.window.EMULATOR_CONSOLES = {
     gba: { id: 'gba', iaBaseUrl: 'https://archive.org/download/example', title: 'GBA' }
   };
+  // Every real page loads analytics.js first; rom-browser uses its paint helper.
+  dom.window.eval(readFileSync(path.join(ROOT, 'analytics.js'), 'utf8'));
   dom.window.eval(readFileSync(path.join(ROOT, 'emulator/rom-browser.js'), 'utf8'));
   const el = dom.window.document.createElement('rom-browser');
   el.setAttribute('console', 'gba');
@@ -33,6 +35,8 @@ test('GBA rom list opens a window instead of painting the whole collection', () 
   el.renderRoms(roms);
   assert.equal(el.shadowRoot.querySelectorAll('.rom-card').length, 48);
   el.shadowRoot.querySelector('[data-action="show-more"]').click();
+  // The next page appends after a paint gap, which jsdom models as timers.
+  await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(el.shadowRoot.querySelectorAll('.rom-card').length, 96);
 });
 

@@ -128,7 +128,8 @@ export function renderToCanvas() {
   return canvas;
 }
 
-export function exportPNG() {
+export async function exportPNG() {
+  await window.afterNextPaint();
   var canvas = renderToCanvas();
   if (!canvas) return;
 

@@ -509,11 +509,7 @@ class Game {
   }
 
   async yieldForPaint() {
-    if (typeof window !== 'undefined' && typeof window.yieldToMain === 'function') {
-      await window.yieldToMain();
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await window.afterNextPaint();
   }
 
   async startGame() {
@@ -540,7 +536,6 @@ class Game {
 
     // Start with intro - play start sound and wait for it to finish
     this.introScreen.classList.remove('hidden');
-    this._staticFrameDirty = true;
     focusControl(this.introScreen);
 
     // Update intro text
@@ -548,8 +543,9 @@ class Game {
       this.introCountdown.textContent = 'READY!';
     }
 
-    // Let the browser paint READY! before audio init / decode work.
+    // Let the browser paint READY! before audio init / decode or WebGL render.
     await this.yieldForPaint();
+    this._staticFrameDirty = true;
 
     // Play start sound and wait for it to finish
     await this.audioManager.playStart(true);
@@ -604,7 +600,6 @@ class Game {
     // Show intro screen
     if (!this.setPhase(GAME_STATES.INTRO)) return;
     this.introScreen.classList.remove('hidden');
-    this._staticFrameDirty = true;
     focusControl(this.introScreen);
 
     // Update intro text
@@ -613,6 +608,7 @@ class Game {
     }
 
     await this.yieldForPaint();
+    this._staticFrameDirty = true;
 
     // Play start sound and wait for it to finish
     await this.audioManager.playStart(true);
@@ -664,7 +660,6 @@ class Game {
     // Start with intro
     if (!this.setPhase(GAME_STATES.INTRO)) return;
     this.introScreen.classList.remove('hidden');
-    this._staticFrameDirty = true;
 
     // Update intro text
     if (this.introCountdown) {
@@ -672,6 +667,7 @@ class Game {
     }
 
     await this.yieldForPaint();
+    this._staticFrameDirty = true;
 
     // Play start sound and wait for it to finish
     await this.audioManager.playStart(true);

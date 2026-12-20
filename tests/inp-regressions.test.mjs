@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
+import * as inpModule from '../shared/inp.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -121,7 +122,9 @@ test('Notepad autosave waits for idle typing and flushes on pagehide', async () 
   dom.window.close();
 });
 
-function loadInpPage(url) {
+// analytics.js loads /shared/inp.js with a dynamic import. jsdom cannot
+// resolve that, so the test routes it to the real module file.
+async function loadInpPage(url) {
   const dom = new JSDOM('<!doctype html><button id="submit">Submit</button>', {
     runScripts: 'outside-only',
     url
@@ -145,7 +148,14 @@ function loadInpPage(url) {
   }
 
   dom.window.PerformanceObserver = FakePerformanceObserver;
-  dom.window.eval(readFileSync(path.join(ROOT, 'analytics.js'), 'utf8'));
+  dom.window.__appImport = (spec) =>
+    spec === '/shared/inp.js' ? Promise.resolve(inpModule) : Promise.reject(new Error(spec));
+  const analytics = readFileSync(path.join(ROOT, 'analytics.js'), 'utf8').replace(
+    "import('/shared/inp.js')",
+    'window.__appImport("/shared/inp.js")'
+  );
+  dom.window.eval(analytics);
+  await delay(0);
   return { dom, observers };
 }
 
@@ -160,8 +170,8 @@ function reportedInp(dom) {
     .filter((args) => args[0] === 'event' && args[1] === 'web_vital_inp');
 }
 
-test('analytics reports the slowest buffered interaction on pagehide', () => {
-  const { dom, observers } = loadInpPage('https://joeheyming.github.io/wordle-finder/');
+test('analytics reports the slowest buffered interaction on pagehide', async () => {
+  const { dom, observers } = await loadInpPage('https://joeheyming.github.io/wordle-finder/');
 
   assert.equal(observers.length, 1);
   const submit = dom.window.document.getElementById('submit');
@@ -183,8 +193,8 @@ test('analytics reports the slowest buffered interaction on pagehide', () => {
   dom.window.close();
 });
 
-test('analytics names a click whose target was removed before Event Timing', () => {
-  const { dom, observers } = loadInpPage('https://joeheyming.github.io/wordle-finder/');
+test('analytics names a click whose target was removed before Event Timing', async () => {
+  const { dom, observers } = await loadInpPage('https://joeheyming.github.io/wordle-finder/');
   const submit = dom.window.document.getElementById('submit');
   const event = new dom.window.MouseEvent('click', { bubbles: true, composed: true });
   submit.dispatchEvent(event);
@@ -203,8 +213,8 @@ test('analytics names a click whose target was removed before Event Timing', () 
   dom.window.close();
 });
 
-test('analytics names the control inside a shadow root', () => {
-  const { dom, observers } = loadInpPage('https://joeheyming.github.io/stepmania/');
+test('analytics names the control inside a shadow root', async () => {
+  const { dom, observers } = await loadInpPage('https://joeheyming.github.io/stepmania/');
   const host = dom.window.document.createElement('loading-overlay');
   host.id = 'loading-overlay';
   dom.window.document.body.appendChild(host);
@@ -227,8 +237,8 @@ test('analytics names the control inside a shadow root', () => {
   dom.window.close();
 });
 
-test('analytics caps a multi-day interaction and records the page path', () => {
-  const { dom, observers } = loadInpPage('https://joeheyming.github.io/doom');
+test('analytics caps a multi-day interaction and records the page path', async () => {
+  const { dom, observers } = await loadInpPage('https://joeheyming.github.io/doom');
   const submit = dom.window.document.getElementById('submit');
   deliverInp(observers[0], {
     interactionId: 1,
@@ -243,6 +253,73 @@ test('analytics caps a multi-day interaction and records the page path', () => {
   assert.equal(inpEvent[2].value, 10000);
   assert.equal(inpEvent[2].page_path, '/doom/');
   dom.window.close();
+});
+
+test('analytics splits the worst interaction into input, processing, and presentation', async () => {
+  const { dom, observers } = await loadInpPage('https://joeheyming.github.io/doom/');
+  const submit = dom.window.document.getElementById('submit');
+  deliverInp(observers[0], {
+    interactionId: 1,
+    duration: 287,
+    name: 'click',
+    startTime: 100,
+    processingStart: 130,
+    processingEnd: 180,
+    target: submit
+  });
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+
+  const [inpEvent] = reportedInp(dom);
+  assert.equal(inpEvent[2].value, 287);
+  assert.equal(inpEvent[2].input_delay_ms, 30);
+  assert.equal(inpEvent[2].processing_ms, 50);
+  assert.equal(inpEvent[2].presentation_delay_ms, 207);
+  dom.window.close();
+});
+
+test('analytics omits the INP split when Event Timing lacks processing timestamps', async () => {
+  const { dom, observers } = await loadInpPage('https://joeheyming.github.io/doom/');
+  const submit = dom.window.document.getElementById('submit');
+  deliverInp(observers[0], {
+    interactionId: 1,
+    duration: 300,
+    name: 'click',
+    startTime: 100,
+    target: submit
+  });
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+
+  const [inpEvent] = reportedInp(dom);
+  assert.equal(inpEvent[2].value, 300);
+  assert.equal('input_delay_ms' in inpEvent[2], false);
+  assert.equal('processing_ms' in inpEvent[2], false);
+  assert.equal('presentation_delay_ms' in inpEvent[2], false);
+  dom.window.close();
+});
+
+test('INP debug loads the pinned web-vitals build only behind ?inp-debug', async () => {
+  const analyticsSrc = readFileSync(path.join(ROOT, 'analytics.js'), 'utf8');
+  assert.match(
+    analyticsSrc,
+    /if \(new URLSearchParams\(window\.location\.search\)\.has\('inp-debug'\)\)/
+  );
+  assert.match(analyticsSrc, /import\('\/shared\/inp-debug\.js'\)/);
+
+  const debugSrc = readFileSync(path.join(ROOT, 'shared/inp-debug.js'), 'utf8');
+  assert.match(debugSrc, /web-vitals@6\.2\.3\/dist\/web-vitals\.attribution\.iife\.js/);
+  assert.doesNotMatch(debugSrc, /web-vitals@latest/);
+
+  const { dom } = await loadInpPage('https://joeheyming.github.io/doom/');
+  assert.equal(dom.window.webVitals, undefined);
+  dom.window.close();
+});
+
+test('INP observer lives in shared/inp.js, not the synchronous analytics head', () => {
+  const analyticsSrc = readFileSync(path.join(ROOT, 'analytics.js'), 'utf8');
+  assert.doesNotMatch(analyticsSrc, /new PerformanceObserver/);
+  assert.match(analyticsSrc, /import\('\/shared\/inp\.js'\)/);
+  const inpSrc = readFileSync(path.join(ROOT, 'shared/inp.js'), 'utf8');
+  assert.match(inpSrc, /type: 'event', buffered: true, durationThreshold: 40/);
 });
 
 test('Emulator ROM clicks do not wait on the play counter', () => {
@@ -370,14 +447,11 @@ test('Doom renders at half scale on phones', () => {
 
 test('Doom flavor card paints Loading before its bookkeeping and prime', () => {
   const source = readFileSync(path.join(ROOT, 'doom/flavor-controller.js'), 'utf8');
-  assert.match(
-    source,
-    /function waitForPaint\(\)[\s\S]*requestAnimationFrame\(function \(\) \{\s*setTimeout\(resolve, 0\)/
-  );
+  assert.doesNotMatch(source, /function waitForPaint\(/);
 
   const clickStart = source.indexOf("card.addEventListener('click'");
   const click = source.slice(clickStart, source.indexOf('// Auto-launch path', clickStart));
-  const paint = click.indexOf('await waitForPaint()');
+  const paint = click.indexOf('await window.afterNextPaint()');
   assert.ok(paint > 0, 'card click waits for a paint');
   assert.ok(click.indexOf("classList.add('loading')") < paint);
   assert.ok(paint < click.indexOf('recordDoomClick(flavor)'));
@@ -391,7 +465,7 @@ test('Doom hero click paints Loading before its bookkeeping and launch', () => {
   const hero = source.indexOf("getElementById('cleanLaunchBtn')");
   const clickStart = source.indexOf("btn.addEventListener('click'", hero);
   const click = source.slice(clickStart, source.indexOf('return ui;', clickStart));
-  const paint = click.indexOf('await waitForPaint()');
+  const paint = click.indexOf('await window.afterNextPaint()');
   assert.ok(paint > 0, 'hero click waits for a paint');
   assert.ok(click.indexOf("btn.textContent = 'Loading…'") < paint);
   assert.ok(paint < click.indexOf('recordDoomClick(flavor)'));
@@ -402,7 +476,7 @@ test('afterNextPaint waits for a frame instead of yielding', () => {
   const source = readFileSync(path.join(ROOT, 'analytics.js'), 'utf8');
   assert.match(
     source,
-    /window\.afterNextPaint = function afterNextPaint\(\) \{[\s\S]*requestAnimationFrame[\s\S]*setTimeout\(resolve, 0\)/
+    /window\.afterNextPaint = function afterNextPaint\(\) \{[\s\S]*requestAnimationFrame[\s\S]*setTimeout\(finish, 250\)/
   );
 });
 
@@ -470,4 +544,82 @@ test('nav.js defers populating the app drawer until it is opened', () => {
 test('gamepad-keys.js only runs focusIdleControl when a key is pressed', () => {
   const source = readFileSync(path.join(ROOT, 'gamepad-keys.js'), 'utf8');
   assert.match(source, /if \(keys\.size && focusIdleControl\(\)\)/);
+});
+
+test('Pac-Man waits for a painted frame before audio/WebGL work on start', () => {
+  const source = readFileSync(path.join(ROOT, 'pacman/js/game.js'), 'utf8');
+  const yStart = source.indexOf('async yieldForPaint()');
+  const yEnd = source.indexOf('async startGame()', yStart);
+  const yieldBody = source.slice(yStart, yEnd);
+  assert.match(yieldBody, /afterNextPaint/);
+  assert.doesNotMatch(yieldBody, /yieldToMain/);
+
+  const startBody = source.slice(yEnd, source.indexOf('pauseGame()', yEnd));
+  const yieldAt = startBody.indexOf('await this.yieldForPaint()');
+  const dirtyAfterYield = startBody.indexOf('this._staticFrameDirty = true;', yieldAt);
+  assert.ok(yieldAt > 0 && dirtyAfterYield > yieldAt);
+});
+
+test('Periodic Speller debounces typing and defers heavy modal/export work past paint', () => {
+  const indexSrc = readFileSync(path.join(ROOT, 'periodic-speller/index.js'), 'utf8');
+  const inputStart = indexSrc.indexOf("input.addEventListener('input'");
+  const inputEnd = indexSrc.indexOf("clearBtn.addEventListener('click'", inputStart);
+  assert.match(indexSrc.slice(inputStart, inputEnd), /_spellerRender\.schedule\(\)/);
+
+  const tableSrc = readFileSync(path.join(ROOT, 'periodic-speller/periodic-table.js'), 'utf8');
+  const clickStart = tableSrc.indexOf("tableBtn.addEventListener('click'");
+  const clickEnd = tableSrc.indexOf("closeBtn.addEventListener('click'", clickStart);
+  const clickBody = tableSrc.slice(clickStart, clickEnd);
+  const paintAt = clickBody.indexOf('await window.afterNextPaint()');
+  assert.ok(clickBody.indexOf('modal.hidden = false') < paintAt);
+  assert.ok(paintAt < clickBody.indexOf('buildPeriodicGrid()'));
+
+  const exportSrc = readFileSync(path.join(ROOT, 'periodic-speller/export.js'), 'utf8');
+  const exportStart = exportSrc.indexOf('export async function exportPNG()');
+  const exportBody = exportSrc.slice(exportStart);
+  assert.ok(
+    exportBody.indexOf('await window.afterNextPaint()') < exportBody.indexOf('renderToCanvas()')
+  );
+});
+
+test('Wordle Finder waits for next paint before running the entropy solver', () => {
+  const source = readFileSync(path.join(ROOT, 'wordle-finder/index.js'), 'utf8');
+  const guessStart = source.indexOf('async function guess(event)');
+  const guessEnd = source.indexOf('function resetScorer()', guessStart);
+  const guessBody = source.slice(guessStart, guessEnd);
+  assert.match(guessBody, /await window\.afterNextPaint\(\)/);
+  assert.doesNotMatch(guessBody, /yieldToMain/);
+});
+
+test('Emulator game switcher and rom-browser avoid synchronous INP spikes', () => {
+  const launchSrc = readFileSync(path.join(ROOT, 'emulator/launch.js'), 'utf8');
+  assert.match(launchSrc, /input\.addEventListener\('input', scheduleRender\)/);
+  assert.match(launchSrc, /if \(list\.hidden\) render\(input\.value\)/);
+
+  const browserSrc = readFileSync(path.join(ROOT, 'emulator/rom-browser.js'), 'utf8');
+  const moreStart = browserSrc.indexOf("more.addEventListener('click'");
+  const moreEnd = browserSrc.indexOf('contentArea.appendChild(more)', moreStart);
+  const moreBody = browserSrc.slice(moreStart, moreEnd);
+  assert.ok(
+    moreBody.indexOf('await window.afterNextPaint()') <
+      moreBody.indexOf('this._appendRomSlice(prev, this._romShown)')
+  );
+
+  const dlStart = browserSrc.indexOf('async downloadRom(rom, button)');
+  const dlEnd = browserSrc.indexOf('async _offerRomFile(file)', dlStart);
+  const dlBody = browserSrc.slice(dlStart, dlEnd);
+  assert.ok(
+    dlBody.indexOf("button.textContent = 'Saving…'") <
+      dlBody.indexOf('await window.afterNextPaint()')
+  );
+  assert.doesNotMatch(browserSrc, /_waitForPaint/);
+});
+
+test('Doom core asset loader throttles progress writes and yields between FS writes', () => {
+  const source = readFileSync(path.join(ROOT, 'doom/uzdoom-loader-engine.js'), 'utf8');
+  const fetchStart = source.indexOf('async function fetchCoreAssets()');
+  const fetchEnd = source.indexOf('async function resolveSideloadedIwad()', fetchStart);
+  const fetchBody = source.slice(fetchStart, fetchEnd);
+  assert.match(fetchBody, /lastProgressAt/);
+  assert.match(fetchBody, /await yieldStep\(\)/);
 });

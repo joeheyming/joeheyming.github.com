@@ -819,7 +819,7 @@ class RomBrowserElement extends HTMLElement {
 
     const searchToggle = this.shadowRoot.getElementById('searchToggleBtn');
     if (searchToggle) {
-      searchToggle.addEventListener('click', () => {
+      searchToggle.addEventListener('click', async () => {
         const box = this.shadowRoot.getElementById('searchContainer');
         if (!box) return;
         const show = box.hasAttribute('hidden');
@@ -829,8 +829,12 @@ class RomBrowserElement extends HTMLElement {
         if (show) {
           searchInput.focus();
         } else {
+          const hadQuery = Boolean(searchInput.value);
           searchInput.value = '';
-          this.handleSearch('');
+          if (hadQuery) {
+            await window.afterNextPaint();
+            this.handleSearch('');
+          }
         }
       });
     }
@@ -840,14 +844,8 @@ class RomBrowserElement extends HTMLElement {
     // rebuilt via innerHTML inside the keypress handler). 120ms is short
     // enough to feel live while still batching a fast typist's 3-5 char
     // burst into a single render.
-    searchInput.addEventListener('input', (e) => {
-      const value = e.target.value;
-      if (this._searchDebounce) clearTimeout(this._searchDebounce);
-      this._searchDebounce = setTimeout(() => {
-        this._searchDebounce = null;
-        this.handleSearch(value);
-      }, 120);
-    });
+    const searchDebounce = window.debounceTask((value) => this.handleSearch(value), 120);
+    searchInput.addEventListener('input', (e) => searchDebounce.schedule(e.target.value));
 
     if (this.iaClient) this.openBrowser();
   }
@@ -1294,10 +1292,16 @@ class RomBrowserElement extends HTMLElement {
       more.className = 'rom-more';
       more.dataset.action = 'show-more';
       more.textContent = `Show more (${shown.length} of ${roms.length})`;
-      more.addEventListener('click', () => {
+      more.addEventListener('click', async () => {
+        if (more.disabled) return;
+        more.disabled = true;
+        more.textContent = 'Loading…';
+        await window.afterNextPaint();
+        if (!more.isConnected) return;
         const prev = this._romShown;
         this._romShown += ROM_PAGE_SIZE;
         this._appendRomSlice(prev, this._romShown);
+        if (more.isConnected) more.disabled = false;
       });
       contentArea.appendChild(more);
     }
@@ -1441,6 +1445,7 @@ class RomBrowserElement extends HTMLElement {
     button.dataset.state = 'busy';
     button.disabled = true;
     button.textContent = 'Saving…';
+    await window.afterNextPaint();
     try {
       const ia = this.iaClient;
       if (!ia) throw new Error('ROM source unavailable.');
@@ -1581,11 +1586,7 @@ class RomBrowserElement extends HTMLElement {
 
       // Let the browser paint the "Now loading" CRT before starting IndexedDB /
       // network / WASM boot so the tap's INP closes on the visual feedback frame.
-      if (typeof window.afterNextPaint === 'function') {
-        await window.afterNextPaint();
-      } else if (typeof requestAnimationFrame === 'function') {
-        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-      }
+      await window.afterNextPaint();
       if (controller.signal.aborted) return;
 
       const ia = this.iaClient;

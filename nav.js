@@ -638,7 +638,8 @@
   // ─── Behavior ────────────────────────────────────────────────────────
   let isOpen = false;
   let lastFocus = null;
-  let filterDebounce = null;
+  // Created with the search input's listeners; null until then.
+  let filterSearch = null;
 
   function openDrawer() {
     if (isOpen) return;
@@ -669,10 +670,7 @@
   function closeDrawer() {
     if (!isOpen) return;
     isOpen = false;
-    if (filterDebounce) {
-      clearTimeout(filterDebounce);
-      filterDebounce = null;
-    }
+    if (filterSearch) filterSearch.cancel();
     drawer.classList.remove('open');
     backdrop.classList.remove('open');
     drawer.setAttribute('aria-hidden', 'true');
@@ -959,22 +957,15 @@
 
     // Filtering rewrites the visibility of every app row. Move that work
     // out of the keystroke interaction and batch quick bursts of typing.
+    filterSearch = window.debounceTask(applySearchFilter, 120);
     input.addEventListener('input', () => {
-      const raw = input.value;
-      if (filterDebounce) clearTimeout(filterDebounce);
-      filterDebounce = setTimeout(() => {
-        filterDebounce = null;
-        applySearchFilter(raw);
-      }, 120);
+      filterSearch.schedule(input.value);
     });
 
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
-        if (filterDebounce) {
-          clearTimeout(filterDebounce);
-          filterDebounce = null;
-          applySearchFilter(input.value);
-        }
+        // Enter applies a pending filter now rather than waiting out the timer.
+        filterSearch.flush();
         const firstVisible = drawer.querySelector(
           '.heyming-nav-sections .heyming-nav-item:not([style*="display: none"])'
         );

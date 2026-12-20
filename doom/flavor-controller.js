@@ -115,19 +115,6 @@
     });
   }
 
-  // Resolve once the current frame has been painted. scheduler.yield() (what
-  // yieldToMain uses) only queues the continuation; the browser may run it
-  // before the paint. A rAF callback runs before the frame is painted, so a
-  // 0ms timer scheduled from it runs after the paint.
-  function waitForPaint() {
-    if (typeof window.afterNextPaint === 'function') return window.afterNextPaint();
-    return new Promise(function (resolve) {
-      requestAnimationFrame(function () {
-        setTimeout(resolve, 0);
-      });
-    });
-  }
-
   function recordDoomClick(flavor) {
     noteDoomFlavor(flavor);
     if (!flavor || !window.heymingAnalytics) return;
@@ -625,7 +612,7 @@
       btn.disabled = true;
       // Paint Loading before the history and analytics work, and before
       // launch() parses the engine.
-      await waitForPaint();
+      await window.afterNextPaint();
       recordDoomClick(flavor);
       trackLaunchWhenPlaying(flavor, 'autolaunch', tStart);
       if (window.UZDoomLoader) await window.UZDoomLoader.launch();
@@ -704,7 +691,7 @@
         // Paint Loading before multi-MB prime + WASM launch so the
         // click's INP closes on the visual feedback frame (Search
         // Console flagged /doom/ just over the 200ms good threshold).
-        await waitForPaint();
+        await window.afterNextPaint();
 
         // Bookkeeping runs after the paint so it does not delay the
         // feedback frame.

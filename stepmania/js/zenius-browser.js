@@ -294,8 +294,7 @@ class ZeniusBrowserElement extends HTMLElement {
     // Let the modal shell paint before rebuilding a potentially large cached
     // song grid. yieldToMain resumes before that paint, so the grid build
     // was still part of the click. Field INP for this page is about 1.8s.
-    if (typeof window.afterNextPaint === 'function') await window.afterNextPaint();
-    else await new Promise((resolve) => setTimeout(resolve, 0));
+    await window.afterNextPaint();
     if (!modal.classList.contains('show')) return;
 
     this.renderRecentChips();
@@ -425,8 +424,7 @@ class ZeniusBrowserElement extends HTMLElement {
     this.showLoading('Loading content...');
     // A cached category returns on a microtask, and building every card then
     // runs before the next paint. Wait for the loading state to paint first.
-    if (typeof window.afterNextPaint === 'function') await window.afterNextPaint();
-    else await new Promise((resolve) => setTimeout(resolve, 0));
+    await window.afterNextPaint();
 
     try {
       let url;
@@ -462,10 +460,7 @@ class ZeniusBrowserElement extends HTMLElement {
       // proxy.js loads on demand. The menu used to evaluate it up front.
       await ensureProxy();
       const html = await window.proxyService.fetchWithProxy(url, { skipDirect: true });
-      const gap = () =>
-        typeof window.afterNextPaint === 'function'
-          ? window.afterNextPaint()
-          : new Promise((resolve) => setTimeout(resolve, 0));
+      const gap = () => window.afterNextPaint();
       await gap();
       let content;
       if (this.currentPath === '') {
@@ -598,8 +593,7 @@ class ZeniusBrowserElement extends HTMLElement {
     this.showLoading('Searching…');
     // Paint the searching state before proxy.js or the request. A cold
     // proxy.js is one long task, and it used to sit on this click.
-    if (typeof window.afterNextPaint === 'function') await window.afterNextPaint();
-    else await new Promise((resolve) => setTimeout(resolve, 0));
+    await window.afterNextPaint();
 
     try {
       const params = new URLSearchParams();

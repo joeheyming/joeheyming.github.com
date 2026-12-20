@@ -22,8 +22,7 @@ function appendCardsInTurns(browser, gridEl, items, path, done) {
     }
     if (index < items.length) {
       const again = () => step();
-      if (typeof window.afterNextPaint === 'function') void window.afterNextPaint().then(again);
-      else setTimeout(again, 0);
+      void window.afterNextPaint().then(again);
       return;
     }
     if (done) done();
@@ -431,8 +430,7 @@ export async function runZeniusSpotlight(browser, sourceLinks) {
       hint.hidden = true;
     }
     for (const { href, label, items } of results) {
-      if (typeof window.afterNextPaint === 'function') await window.afterNextPaint();
-      else await new Promise((resolve) => setTimeout(resolve, 0));
+      await window.afterNextPaint();
       const sec = document.createElement('section');
       sec.className = 'zenius-spotlight-section';
       const h = document.createElement('h3');

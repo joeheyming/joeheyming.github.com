@@ -34,7 +34,7 @@ test('the emulator hub focuses the first console', async () => {
     snes: { id: 'snes', emoji: '🎮', title: 'SNES', subtitle: 'Super' }
   };
   window.document.querySelector('.heyming-nav-toggle').focus();
-  loadClassic(window, 'emulator/launch.js');
+  loadClassic(window, 'analytics.js', 'emulator/launch.js');
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(window.__loadedScripts, [], 'the hub loads no game-list scripts');
 

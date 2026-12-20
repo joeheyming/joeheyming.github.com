@@ -17,6 +17,12 @@ import { appWindow, loadClassic } from './load-app-script.mjs';
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(repoRoot, rel), 'utf8');
 
+const analyticsSrc = read('analytics.js');
+
+// rom-browser waits for a paint gap (afterNextPaint) before slow work. jsdom
+// has no frames, so that gap is a couple of timer hops, and a single
+// setTimeout(0) is no longer enough to see its effect.
+const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 20));
 const romAcquireSrc = read('emulator/rom-acquire.js');
 const romBrowserSrc = read('emulator/rom-browser.js');
 const launchSrc = read('emulator/launch.js');
@@ -137,6 +143,8 @@ describe('rom-browser hands off downloads instead of loading ROMs', () => {
   before(() => {
     const dom = new JSDOM(PAGE, { runScripts: 'outside-only', url: 'https://x/emulator/nes/' });
     window = dom.window;
+    // Every real page loads analytics.js first; rom-browser uses its helpers.
+    window.eval(analyticsSrc);
     window.eval(romAcquireSrc);
     window.eval(romBrowserSrc);
     window.document.getElementById('romFileInput').addEventListener('click', () => {
@@ -292,7 +300,7 @@ describe('rom-browser hands off downloads instead of loading ROMs', () => {
     assert.equal(card.querySelector('a, [data-action="play-rom"]'), null);
 
     card.click();
-    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    await nextFrame();
 
     assert.deepEqual(pushed, ['Metroid']);
     assert.equal(ia.loadRomCalls, 1);
@@ -326,7 +334,7 @@ describe('rom-browser hands off downloads instead of loading ROMs', () => {
     try {
       button.click();
       for (let i = 0; i < 10 && button.textContent !== 'Saved'; i += 1) {
-        await new Promise((resolve) => window.setTimeout(resolve, 0));
+        await nextFrame();
       }
     } finally {
       proto.click = origClick;
@@ -350,7 +358,7 @@ describe('rom-browser hands off downloads instead of loading ROMs', () => {
         assert.equal(el.shadowRoot.querySelectorAll('.rom-download[data-state="saved"]').length, 1);
         return;
       }
-      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      await nextFrame();
     }
     assert.fail('saved badge did not appear');
   });
@@ -400,7 +408,7 @@ describe('rom-browser hands off downloads instead of loading ROMs', () => {
     async function until(ready, label) {
       for (let i = 0; i < 20; i += 1) {
         if (ready()) return;
-        await new Promise((resolve) => window.setTimeout(resolve, 0));
+        await nextFrame();
       }
       assert.fail(label);
     }
@@ -420,7 +428,7 @@ describe('rom-browser hands off downloads instead of loading ROMs', () => {
       assert.ok(el.shadowRoot.querySelector('.rom-art-placeholder'));
 
       cards[0].click();
-      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      await nextFrame();
       assert.deepEqual(launched, ['Metroid.zip']);
     });
 
@@ -473,7 +481,7 @@ describe('rom-browser hands off downloads instead of loading ROMs', () => {
     assert.equal(card.tagName, 'BUTTON');
 
     card.click();
-    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    await nextFrame();
     assert.deepEqual(pushed, ['Metroid']);
     assert.equal(ia.loadRomCalls, 0);
     assert.deepEqual(launched, []);
@@ -501,7 +509,7 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
     if (opts && opts.offline) {
       Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false });
     }
-    loadClassic(window, 'emulator/consoles.js', 'emulator/rom-acquire.js');
+    loadClassic(window, 'analytics.js', 'emulator/consoles.js', 'emulator/rom-acquire.js');
     ia = stubIaClient(window);
     if (opts && opts.saved) ia.saved = opts.saved;
     loadClassic(window, 'emulator/launch.js');
@@ -513,7 +521,7 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
 
     // Boot waits on the COI settle promise, then the IA metadata lookup.
     for (let i = 0; i < 5; i += 1) {
-      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      await nextFrame();
     }
   }
 
@@ -559,7 +567,7 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
 
   it('shows a cartridge screen while a deep-linked ROM is still downloading', async () => {
     window = appWindow(PAGE, { url: 'https://x/emulator/nes/?rom=Zelda' });
-    loadClassic(window, 'emulator/consoles.js', 'emulator/rom-acquire.js');
+    loadClassic(window, 'analytics.js', 'emulator/consoles.js', 'emulator/rom-acquire.js');
     /** @type {() => void} */
     let release = () => {};
     const gate = new Promise((resolve) => {
@@ -574,7 +582,7 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
     window.launchEmulator = () => {};
 
     for (let i = 0; i < 8; i += 1) {
-      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      await nextFrame();
     }
 
     const crt = window.document.querySelector('#boot-card .rom-crt');
@@ -584,7 +592,7 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
     assert.ok(crt.querySelector('.rom-crt-meter'));
     release();
     for (let i = 0; i < 5; i += 1) {
-      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      await nextFrame();
     }
     window.close();
   });
@@ -620,7 +628,7 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
 
     link.click();
     for (let i = 0; i < 5; i += 1) {
-      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      await nextFrame();
     }
 
     assert.equal(new URL(window.location.href).searchParams.get('rom'), 'Zelda');

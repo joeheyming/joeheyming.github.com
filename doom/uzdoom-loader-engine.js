@@ -153,12 +153,20 @@ export function installUzdomLoaderEngine(ctx) {
     const bar = $('progress').querySelector('.bar');
 
     let totalBytes = 0;
+    const yieldStep = () =>
+      typeof window.yieldToMain === 'function'
+        ? window.yieldToMain()
+        : new Promise((resolve) => setTimeout(resolve, 0));
     for (let i = 0; i < CORE_ASSETS.length; i++) {
       const a = CORE_ASSETS[i];
       setStatus(`Fetching ${a.url}…`);
       setStatusRight(`${i + 1}/${CORE_ASSETS.length}`);
+      let lastProgressAt = 0;
       try {
         const buf = await fetchWithProgress(a.url, (recv, total) => {
+          const now = performance.now();
+          if (now - lastProgressAt < 80 && recv < total) return;
+          lastProgressAt = now;
           const pct = total > 0 ? (recv / total) * 100 : 0;
           markAsset(
             a.url,
@@ -181,6 +189,7 @@ export function installUzdomLoaderEngine(ctx) {
         FS.writeFile(a.fs, buf);
         totalBytes += buf.length;
         markAsset(a.url, 'done', formatBytes(buf.length));
+        await yieldStep();
       } catch (e) {
         console.warn('asset fetch failed:', a.url, e);
         markAsset(a.url, 'fail', String(e.message || e));

@@ -19,7 +19,8 @@
 // Actionable health:
 //   exception             JavaScript errors with a stack
 //   error_occurred        Resource/manual errors without a stack
-//   web_vital_inp         Slowest interaction on a page
+//   web_vital_inp         Slowest interaction on a page, with its input delay,
+//                         processing time, and presentation delay (ms params)
 //   watch_playback_error  Watch exhausted its playback fallbacks
 //   doom_flavor_failed    Doom failed to launch a selected engine
 //   stepmania_song_load   Remote song reached ready state or failed at a named stage
@@ -547,117 +548,36 @@ window.trackError = function (errorData) {
   }
 };
 
-// Capture the slowest real interaction on each page so grouped Search
-// Console INP reports can be traced back to an event and element. Event
-// Timing exposes no input values or text; the label contains only the event
-// type and a short structural selector such as "click button#submit".
-// Values above 10s are capped. A backgrounded tab can report a multi-day
-// duration, and that one sample would own the Event value sum.
-const INP_VALUE_CAP_MS = 10000;
-const INP_RECENT_TARGET_LIMIT = 32;
+// Slowest-interaction INP attribution lives in /shared/inp.js, loaded after
+// page start so the synchronous <head> stays small. Each grouped Search
+// Console INP report can then be traced to an event and element. The label
+// holds only the event type and a short structural selector, such as
+// "click button#submit". Values above 10s are capped by inp.js.
+function reportInp(report) {
+  const params = { page_path: normalizePagePath(window.location.pathname) };
+  if (report.breakdown) {
+    params.input_delay_ms = report.breakdown.inputDelay;
+    params.processing_ms = report.breakdown.processingTime;
+    params.presentation_delay_ms = report.breakdown.presentationDelay;
+  }
+  window.trackEvent('web_vital_inp', 'Web Vitals', report.label, report.value, params);
+}
 
 function initInpTracking() {
-  if (typeof PerformanceObserver === 'undefined') return;
-
-  let worstInteraction = null;
-  let lastReportedDuration = 0;
-  let observer = null;
-  // Event Timing's target is null once a handler removes the node, and a
-  // shadow host hides the control inside the root. The capture listener
-  // records the selector while the node is still connected.
-  const recentTargets = [];
-
-  function describeTarget(target) {
-    if (!(target instanceof Element)) return 'unknown';
-    let label = target.tagName.toLowerCase();
-    if (target.id) {
-      label += `#${target.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32)}`;
-    } else if (target.classList.length) {
-      const classes = Array.from(target.classList)
-        .slice(0, 2)
-        .map((name) => name.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24))
-        .filter(Boolean);
-      if (classes.length) label += `.${classes.join('.')}`;
-    }
-    return label.slice(0, 70);
-  }
-
-  function rememberEventTarget(event) {
-    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
-    let inner = null;
-    for (const node of path) {
-      if (node instanceof Element) {
-        inner = node;
-        break;
-      }
-    }
-    if (!inner && event.target instanceof Element) inner = event.target;
-    const host = event.target instanceof Element ? event.target : null;
-    const label =
-      inner && host && inner !== host
-        ? `${describeTarget(host)} ${describeTarget(inner)}`
-        : describeTarget(inner || host);
-    recentTargets.push({ name: event.type, timeStamp: event.timeStamp, label });
-    if (recentTargets.length > INP_RECENT_TARGET_LIMIT) recentTargets.shift();
-  }
-
-  function labelForEntry(entry) {
-    const startTime = entry.startTime;
-    if (typeof startTime === 'number') {
-      for (let i = recentTargets.length - 1; i >= 0; i--) {
-        const recent = recentTargets[i];
-        if (recent.name !== entry.name) continue;
-        if (Math.abs(recent.timeStamp - startTime) < 1) return recent.label;
-      }
-    }
-    return describeTarget(entry.target);
-  }
-
-  function considerEntries(entries) {
-    for (const entry of entries) {
-      if (!entry.interactionId) continue;
-      if (!worstInteraction || entry.duration > worstInteraction.duration) {
-        worstInteraction = {
-          duration: entry.duration,
-          name: entry.name,
-          targetLabel: labelForEntry(entry)
-        };
-      }
-    }
-  }
-
-  function reportWorstInteraction() {
-    if (observer) considerEntries(observer.takeRecords());
-    if (!worstInteraction || worstInteraction.duration <= lastReportedDuration) return;
-    lastReportedDuration = worstInteraction.duration;
-    const duration = Math.round(worstInteraction.duration);
-    window.trackEvent(
-      'web_vital_inp',
-      'Web Vitals',
-      `${worstInteraction.name} ${worstInteraction.targetLabel}`.slice(0, 100),
-      duration > INP_VALUE_CAP_MS ? INP_VALUE_CAP_MS : duration,
-      { page_path: normalizePagePath(window.location.pathname) }
-    );
-  }
-
-  try {
-    observer = new PerformanceObserver((list) => {
-      considerEntries(list.getEntries());
+  import('/shared/inp.js')
+    .then(function (inp) {
+      inp.startInpTracking({ win: window, onReport: reportInp });
+    })
+    .catch(function () {
+      // A failed telemetry module must not affect the page.
     });
-    observer.observe({ type: 'event', buffered: true, durationThreshold: 40 });
-  } catch (_) {
-    // Event Timing is not available in this browser.
-    return;
+}
+
+// Developer aid: add ?inp-debug to any page URL to log INP attribution.
+function initInpDebug() {
+  if (new URLSearchParams(window.location.search).has('inp-debug')) {
+    import('/shared/inp-debug.js');
   }
-
-  ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup'].forEach((type) => {
-    document.addEventListener(type, rememberEventTarget, true);
-  });
-
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) reportWorstInteraction();
-  });
-  window.addEventListener('pagehide', reportWorstInteraction);
 }
 
 // Build a URL pointing at the current page tagged for shared-link attribution.
@@ -719,13 +639,54 @@ window.yieldToMain = function yieldToMain() {
 };
 
 // Resolve after the current frame has painted: a rAF callback runs before the
-// paint, the timer it sets runs after. rAF pauses in a hidden tab.
+// paint, the timer it sets runs after. rAF pauses in a hidden tab, so a timer
+// also ends the wait. Whichever fires first wins, and the other is a no-op.
+// The 250ms cap can resolve before a very slow visible frame paints; that is
+// the trade for never stalling a continuation in a background tab.
+// Every page loads this file in <head>, so callers use it without a guard.
 window.afterNextPaint = function afterNextPaint() {
   return new Promise(function (resolve) {
-    (window.requestAnimationFrame || setTimeout)(function () {
+    let done = false;
+    function finish() {
+      if (done) return;
+      done = true;
       setTimeout(resolve, 0);
-    });
+    }
+    (window.requestAnimationFrame || setTimeout)(finish);
+    setTimeout(finish, 250);
   });
+};
+
+// Trailing-edge debounce for input handlers. schedule(...args) restarts the
+// timer and the latest arguments win. flush() runs a pending call now, and
+// cancel() drops it, for example on blur or close, so nothing fires after the
+// UI has gone away.
+window.debounceTask = function debounceTask(fn, ms) {
+  let timer = 0;
+  let pending = null;
+  function run() {
+    timer = 0;
+    const args = pending || [];
+    pending = null;
+    fn.apply(null, args);
+  }
+  return {
+    schedule(...args) {
+      pending = args;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(run, ms);
+    },
+    flush() {
+      if (!timer) return;
+      clearTimeout(timer);
+      run();
+    },
+    cancel() {
+      if (timer) clearTimeout(timer);
+      timer = 0;
+      pending = null;
+    }
+  };
 };
 
 // gtag wraps history.pushState / replaceState on the instance and enhanced
@@ -871,6 +832,8 @@ if (isLocalDevHost()) {
   initErrorTracking();
   initInpTracking();
 }
+
+initInpDebug();
 
 // Clicks on [data-next-app] are the growth outcome for the Doom exit/fail
 // offers and the homepage Continue chip. One listener covers every page

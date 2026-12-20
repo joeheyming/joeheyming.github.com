@@ -213,9 +213,13 @@ export function initPeriodicTableModal() {
   var tableBtn = document.getElementById('tableBtn');
   var closeBtn = document.getElementById('closeModal');
 
-  tableBtn.addEventListener('click', function () {
-    buildPeriodicGrid();
+  tableBtn.addEventListener('click', async function () {
     modal.hidden = false;
+    var grid = document.getElementById('periodicGrid');
+    if (grid && grid.children.length === 0) {
+      await window.afterNextPaint();
+      buildPeriodicGrid();
+    }
   });
 
   closeBtn.addEventListener('click', function () {

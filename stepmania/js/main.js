@@ -6,8 +6,7 @@ import { bindHomeScreen, showHomeNotice, showHomeScreen, showHomeStatus } from '
 // scheduler.yield() (yieldToMain) can resume before the browser paints, so a
 // click that then evaluates the play engine keeps that work on its INP.
 function afterPaint() {
-  if (typeof window.afterNextPaint === 'function') return window.afterNextPaint();
-  return new Promise((resolve) => setTimeout(resolve, 0));
+  return window.afterNextPaint();
 }
 
 /** @type {Promise<import('./mainPageController.js').MainPageController> | null} */
