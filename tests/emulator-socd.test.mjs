@@ -218,8 +218,7 @@ describe('emulator SOCD wiring', () => {
       '/emulator/rom-acquire.js',
       '/emulator/games-sheet.js',
       '/emulator/resumes.js',
-      '/emulator/rom-browser.js',
-      '/emulator/bios.js'
+      '/emulator/rom-browser.js'
     ]);
     assert.ok(landers.length > 1, 'expected per-console pages');
     for (const page of landers) {
@@ -238,9 +237,32 @@ describe('emulator SOCD wiring', () => {
   it('keeps every console page on the generated lander script list', () => {
     const template = emulatorScripts(read('scripts/sync-emulator-shell.mjs'));
     assert.ok(template.includes('/emulator/launch.js'));
+    // bios.js is conditional on biosRequired in landerHtml(), checked below.
+    const withoutBios = (list) => list.filter((src) => src !== '/emulator/bios.js');
     for (const page of landers) {
       const scripts = emulatorScripts(read(page)).filter((src) => !src.includes('ruffle'));
-      assert.deepEqual(scripts, template, `${page} drifted from landerHtml()`);
+      assert.deepEqual(
+        withoutBios(scripts),
+        withoutBios(template),
+        `${page} drifted from landerHtml()`
+      );
+    }
+  });
+
+  it('loads bios.js only on a console that needs a BIOS', () => {
+    const win = {};
+    new Function('window', read('emulator/consoles.js'))(win);
+    const consoles = win.EMULATOR_CONSOLES;
+    for (const page of landers) {
+      const id = page.split('/')[1];
+      const cfg = consoles[id];
+      assert.ok(cfg, `${page}: no console config`);
+      const hasBios = emulatorScripts(read(page)).includes('/emulator/bios.js');
+      assert.equal(
+        hasBios,
+        cfg.biosRequired === true,
+        `${page}: bios.js tag must match biosRequired`
+      );
     }
   });
 
@@ -249,6 +271,7 @@ describe('emulator SOCD wiring', () => {
     for (const src of scriptList('LISTING_SCRIPTS')) {
       assert.ok(!hub.includes(src), `hub loads ${src}`);
     }
+    assert.ok(!hub.includes('/emulator/consoles-copy.js'), 'hub loads the console help copy');
   });
 
   it('is installed at game start rather than on page load', () => {

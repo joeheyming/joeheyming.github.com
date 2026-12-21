@@ -58,6 +58,7 @@ it('mounts live chat before the play path binds keys', async () => {
     'site.js',
     'analytics.js',
     'emulator/consoles.js',
+    'emulator/consoles-copy.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
     'emulator/launch.js'
@@ -86,6 +87,7 @@ it('starts a Flash game through the lazily loaded play path', async () => {
     'site.js',
     'analytics.js',
     'emulator/consoles.js',
+    'emulator/consoles-copy.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
     'emulator/launch.js'
@@ -138,6 +140,7 @@ it('the playing title opens the rest of that console’s games', async () => {
     'site.js',
     'analytics.js',
     'emulator/consoles.js',
+    'emulator/consoles-copy.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
     'emulator/launch.js'
@@ -190,6 +193,7 @@ it('a keystroke followed by blur does not reopen the game list', async () => {
     'site.js',
     'analytics.js',
     'emulator/consoles.js',
+    'emulator/consoles-copy.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
     'emulator/launch.js'
@@ -231,6 +235,7 @@ it('loads another page of games when the menu is scrolled to the bottom', async 
     'site.js',
     'analytics.js',
     'emulator/consoles.js',
+    'emulator/consoles-copy.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
     'emulator/launch.js'
@@ -264,6 +269,7 @@ it('keeps a game-list button on TV, where the breadcrumb bar is hidden', async (
     'site.js',
     'analytics.js',
     'emulator/consoles.js',
+    'emulator/consoles-copy.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
     'emulator/launch.js'
@@ -291,6 +297,7 @@ it('hides an empty play bar and gives the game the full height', async () => {
     'site.js',
     'analytics.js',
     'emulator/consoles.js',
+    'emulator/consoles-copy.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
     'emulator/launch.js'
@@ -317,6 +324,7 @@ it('shows the keyboard card on a desktop and keeps it off a phone', async () => 
       'site.js',
       'analytics.js',
       'emulator/consoles.js',
+      'emulator/consoles-copy.js',
       'emulator/key-sheet.js',
       'emulator/play.js'
     );
@@ -443,7 +451,7 @@ it('shows the game list without waiting for the emulator runtime', async () => {
       return new Promise(() => {});
     }
   };
-  loadClassic(window, 'site.js', 'analytics.js', 'emulator/consoles.js', 'emulator/launch.js');
+  loadClassic(window, 'site.js', 'analytics.js', 'emulator/consoles.js', 'emulator/consoles-copy.js', 'emulator/launch.js');
   await Promise.resolve();
 
   const card = window.document.getElementById('boot-card');
@@ -464,7 +472,7 @@ it('waits for isolation only when the core has no single-thread build', async ()
     settle = resolve;
   });
   window.emulatorLeanback = { whenCoiSettled: () => pending };
-  loadClassic(window, 'site.js', 'analytics.js', 'emulator/consoles.js', 'emulator/launch.js');
+  loadClassic(window, 'site.js', 'analytics.js', 'emulator/consoles.js', 'emulator/consoles-copy.js', 'emulator/launch.js');
   await Promise.resolve();
 
   const card = window.document.getElementById('boot-card');

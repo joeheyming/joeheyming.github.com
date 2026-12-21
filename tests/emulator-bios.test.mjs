@@ -198,6 +198,7 @@ describe('emulator looksLikeBiosPayload', () => {
 
   it('joins Saturn and Sega CD BIOS names with a real slash', () => {
     window.eval(readFileSync(join(repoRoot, 'emulator/consoles.js'), 'utf8'));
+    window.eval(readFileSync(join(repoRoot, 'emulator/consoles-copy.js'), 'utf8'));
     const consoles = window.EMULATOR_CONSOLES;
     const saturn = bios.biosIaUrl(consoles.saturn);
     const segacd = bios.biosIaUrl(consoles.segacd);

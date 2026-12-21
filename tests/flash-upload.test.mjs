@@ -122,6 +122,7 @@ function bootFlash(window) {
     'site.js',
     'analytics.js',
     'emulator/consoles.js',
+    'emulator/consoles-copy.js',
     'emulator/rom-acquire.js',
     'shared/breadcrumbs.js',
     'emulator/launch.js'

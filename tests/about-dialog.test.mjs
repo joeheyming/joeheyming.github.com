@@ -387,6 +387,7 @@ describe('the page content', () => {
   function withConsoles(pathname) {
     const stub = { location: { pathname, search: '', hash: '' } };
     new Function('window', readFileSync(path.join(ROOT, 'emulator/consoles.js'), 'utf8'))(stub);
+    new Function('window', readFileSync(path.join(ROOT, 'emulator/consoles-copy.js'), 'utf8'))(stub);
     return stub;
   }
 

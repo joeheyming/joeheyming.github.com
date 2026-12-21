@@ -267,6 +267,7 @@ describe('TV focus lands on the first ROM after the list loads', () => {
       'site.js',
       'analytics.js',
       'emulator/consoles.js',
+      'emulator/consoles-copy.js',
       'emulator/rom-acquire.js',
       'emulator/leanback.js',
       'emulator/rom-browser.js'

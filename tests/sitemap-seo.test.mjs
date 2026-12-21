@@ -69,6 +69,7 @@ function desktopOnlyLanders() {
   // consoles.js is a classic IIFE that hangs its exports off `window`.
   const stubWindow = { location: { pathname: '/emulator/', search: '', hash: '' } };
   new Function('window', readFileSync(path.join(ROOT, 'emulator/consoles.js'), 'utf8'))(stubWindow);
+  new Function('window', readFileSync(path.join(ROOT, 'emulator/consoles-copy.js'), 'utf8'))(stubWindow);
   return new Set(
     Object.values(stubWindow.EMULATOR_CONSOLES)
       .filter((cfg) => cfg.desktopOnly === true)

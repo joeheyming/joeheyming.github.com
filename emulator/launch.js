@@ -48,13 +48,14 @@
 
   // Pages list only what their first screen renders. The game list (a
   // console page) and the play path load here, in this order, when needed.
+  // bios.js is not in this list: only a console with biosRequired uses it,
+  // and that console's page loads it (or the game list does, below).
   const LISTING_SCRIPTS = [
     '/emulator/internet-archive.js',
     '/emulator/rom-acquire.js',
     '/emulator/games-sheet.js',
     '/emulator/resumes.js',
-    '/emulator/rom-browser.js',
-    '/emulator/bios.js'
+    '/emulator/rom-browser.js'
   ];
   const PLAY_SCRIPTS = [
     '/emulator/resumes.js',
@@ -1005,7 +1006,8 @@
       </h1>
     `;
 
-    const controlsRows = cfg.controls
+    // cfg.controls comes from consoles-copy.js; a page with cached HTML may lack it.
+    const controlsRows = (cfg.controls || [])
       .map(
         (c) =>
           `<div class="key-row"><span>${escapeHtml(c.label)}</span><kbd>${escapeHtml(
@@ -1797,7 +1799,11 @@
       if (cfg && !romAcquire()) {
         // The hub lists consoles, not games. A console reached from it
         // without its own page loads the game list first.
-        loadInOrder(LISTING_SCRIPTS).then(
+        loadInOrder(
+          cfg.biosRequired && !bios()
+            ? LISTING_SCRIPTS.concat('/emulator/bios.js')
+            : LISTING_SCRIPTS
+        ).then(
           () => {
             booted = false;
             bootUi();

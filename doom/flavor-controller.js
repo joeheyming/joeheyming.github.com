@@ -80,10 +80,22 @@
   // the auto-launch instructions, which is a div). hidden is cleared here
   // because the slot starts hidden and an author display:flex would otherwise
   // lose to nothing once the class is added.
+  // next-apps.js is not on the first screen; it loads when a flavor fails.
   function offerDoomNext(parent) {
-    if (!parent || !window.DoomNextApps) return;
+    if (!parent) return;
     parent.hidden = false;
-    window.DoomNextApps.mount(parent, 'doom_fail');
+    import('/shared/lazy.js')
+      .then(function (lazy) {
+        return lazy.loadScript('/doom/next-apps.js');
+      })
+      .then(
+        function () {
+          if (window.DoomNextApps) window.DoomNextApps.mount(parent, 'doom_fail');
+        },
+        function () {
+          parent.hidden = true;
+        }
+      );
   }
 
   // The sheet counts the click. The engine often never reaches a playable

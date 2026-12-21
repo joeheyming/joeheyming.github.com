@@ -25,6 +25,7 @@ before(() => {
   // Passing a stub as a parameter shadows the global inside the function.
   const stubWindow = { location: { pathname: '/emulator/', search: '', hash: '' } };
   new Function('window', read('emulator/consoles.js'))(stubWindow);
+  new Function('window', read('emulator/consoles-copy.js'))(stubWindow);
   consoles = stubWindow.EMULATOR_CONSOLES;
 });
 

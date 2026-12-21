@@ -516,6 +516,7 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
       'site.js',
       'analytics.js',
       'emulator/consoles.js',
+      'emulator/consoles-copy.js',
       'emulator/rom-acquire.js'
     );
     ia = stubIaClient(window);
@@ -580,6 +581,7 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
       'site.js',
       'analytics.js',
       'emulator/consoles.js',
+      'emulator/consoles-copy.js',
       'emulator/rom-acquire.js'
     );
     /** @type {() => void} */

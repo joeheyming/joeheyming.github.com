@@ -66,19 +66,6 @@ export function cachedZeniusTitle(simfileId, deps) {
 }
 
 /**
- * The song name for one Zenius id or play label. Empty when the page has no title.
- * @param {string} value
- * @param {{ fetchText?: (url: string) => Promise<string>, memory?: Map<string, string>, storage?: Storage | null }} [deps]
- * @returns {Promise<string>}
- */
-export async function zeniusSongName(value, deps) {
-  const id = zeniusSimfileId(value) || String(value || '').replace(/\D/g, '');
-  if (!id) return '';
-  const titles = await lookupZeniusTitles([id], deps);
-  return titles.get(id) || '';
-}
-
-/**
  * @param {string[]} ids
  * @param {{ fetchText?: (url: string) => Promise<string>, memory?: Map<string, string>, storage?: Storage | null }} [deps]
  * @returns {Promise<Map<string, string>>}

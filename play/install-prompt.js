@@ -51,7 +51,6 @@
 
   const ua = navigator.userAgent || '';
   const isIOS = /iPhone|iPad|iPod/i.test(ua) && !window.MSStream;
-  const isAndroid = /Android/i.test(ua);
 
   // beforeinstallprompt only fires on Chromium-family browsers that
   // pass install heuristics. We capture and stash the event so we can
@@ -99,12 +98,7 @@
       }
       return;
     }
-    if (isIOS) {
-      showIOSHowTo();
-      return;
-    }
-    // Android Chrome but no prompt yet (heuristics not met) — point
-    // the user at the menu. Less discoverable but still useful.
+    // No prompt yet (iOS, or Android heuristics not met): point the user at the menu.
     showIOSHowTo();
   }
 

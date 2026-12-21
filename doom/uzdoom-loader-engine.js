@@ -40,6 +40,16 @@ export function installUzdomLoaderEngine(ctx) {
     ctx;
 
   let exitPanelShown = false;
+  // next-apps.js fills #doomExitNext itself when it runs, so loading it is enough.
+  function loadExitNextApps() {
+    import('/shared/lazy.js')
+      .then(function (lazy) {
+        return lazy.loadScript('/doom/next-apps.js');
+      })
+      .catch(function (err) {
+        console.warn('doom: next-apps did not load', err);
+      });
+  }
   function showExitPanel(code, reason) {
     if (exitPanelShown) return;
     exitPanelShown = true;
@@ -53,6 +63,7 @@ export function installUzdomLoaderEngine(ctx) {
     $('fsBtn').classList.add('hidden');
     $('boot').classList.add('hidden');
     $('exited').classList.remove('hidden');
+    loadExitNextApps();
     var relaunch = $('relaunchBtn');
     if (relaunch) {
       var remote = window.heymingRemote;

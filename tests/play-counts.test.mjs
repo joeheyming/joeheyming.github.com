@@ -32,7 +32,6 @@ import {
   isZeniusPlaceholder,
   lookupZeniusTitles,
   zeniusSimfileId,
-  zeniusSongName,
   zeniusTitleFromHtml
 } from '../analytics/zenius-titles.mjs';
 
@@ -593,14 +592,8 @@ test('a zenius id looks up the song title on the simfile page and remembers it',
     assert.match(url, /simfileid=26360$/);
     return '<h1>Max 300</h1>';
   };
-  assert.equal(
-    await zeniusSongName('zenius 26360', { fetchText, memory, storage: null }),
-    'Max 300'
-  );
-  assert.equal(
-    await zeniusSongName('zenius-26360', { fetchText, memory, storage: null }),
-    'Max 300'
-  );
+  const first = await lookupZeniusTitles(['26360'], { fetchText, memory, storage: null });
+  assert.equal(first.get('26360'), 'Max 300');
   assert.equal(fetches, 1);
   const again = await lookupZeniusTitles(['26360'], { fetchText, memory, storage: null });
   assert.equal(again.get('26360'), 'Max 300');
