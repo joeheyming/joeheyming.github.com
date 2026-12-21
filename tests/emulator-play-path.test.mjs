@@ -55,6 +55,7 @@ it('mounts live chat before the play path binds keys', async () => {
   stubRuffle(window);
   loadClassic(
     window,
+    'site.js',
     'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
@@ -82,6 +83,7 @@ it('starts a Flash game through the lazily loaded play path', async () => {
   const loadedUrls = stubRuffle(window);
   loadClassic(
     window,
+    'site.js',
     'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
@@ -133,6 +135,7 @@ it('the playing title opens the rest of that console’s games', async () => {
   };
   loadClassic(
     window,
+    'site.js',
     'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
@@ -184,6 +187,7 @@ it('a keystroke followed by blur does not reopen the game list', async () => {
   };
   loadClassic(
     window,
+    'site.js',
     'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
@@ -224,6 +228,7 @@ it('loads another page of games when the menu is scrolled to the bottom', async 
   };
   loadClassic(
     window,
+    'site.js',
     'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
@@ -256,6 +261,7 @@ it('keeps a game-list button on TV, where the breadcrumb bar is hidden', async (
   stubRuffle(window);
   loadClassic(
     window,
+    'site.js',
     'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
@@ -282,6 +288,7 @@ it('hides an empty play bar and gives the game the full height', async () => {
   stubRuffle(window);
   loadClassic(
     window,
+    'site.js',
     'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',
@@ -307,7 +314,7 @@ it('shows the keyboard card on a desktop and keeps it off a phone', async () => 
     window.emulatorEjsMount = { mount() {} };
     loadClassic(
       window,
-      'analytics.js',
+      'site.js',
       'analytics.js',
       'emulator/consoles.js',
       'emulator/key-sheet.js',
@@ -436,7 +443,7 @@ it('shows the game list without waiting for the emulator runtime', async () => {
       return new Promise(() => {});
     }
   };
-  loadClassic(window, 'analytics.js', 'emulator/consoles.js', 'emulator/launch.js');
+  loadClassic(window, 'site.js', 'analytics.js', 'emulator/consoles.js', 'emulator/launch.js');
   await Promise.resolve();
 
   const card = window.document.getElementById('boot-card');
@@ -457,7 +464,7 @@ it('waits for isolation only when the core has no single-thread build', async ()
     settle = resolve;
   });
   window.emulatorLeanback = { whenCoiSettled: () => pending };
-  loadClassic(window, 'analytics.js', 'emulator/consoles.js', 'emulator/launch.js');
+  loadClassic(window, 'site.js', 'analytics.js', 'emulator/consoles.js', 'emulator/launch.js');
   await Promise.resolve();
 
   const card = window.document.getElementById('boot-card');

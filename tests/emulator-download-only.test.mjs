@@ -17,6 +17,7 @@ import { appWindow, loadClassic } from './load-app-script.mjs';
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(repoRoot, rel), 'utf8');
 
+const siteSrc = read('site.js');
 const analyticsSrc = read('analytics.js');
 
 // rom-browser waits for a paint gap (afterNextPaint) before slow work. jsdom
@@ -143,7 +144,8 @@ describe('rom-browser hands off downloads instead of loading ROMs', () => {
   before(() => {
     const dom = new JSDOM(PAGE, { runScripts: 'outside-only', url: 'https://x/emulator/nes/' });
     window = dom.window;
-    // Every real page loads analytics.js first; rom-browser uses its helpers.
+    // Every real page loads site.js and analytics.js; rom-browser uses site.js helpers.
+    window.eval(siteSrc);
     window.eval(analyticsSrc);
     window.eval(romAcquireSrc);
     window.eval(romBrowserSrc);
@@ -509,7 +511,13 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
     if (opts && opts.offline) {
       Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false });
     }
-    loadClassic(window, 'analytics.js', 'emulator/consoles.js', 'emulator/rom-acquire.js');
+    loadClassic(
+      window,
+      'site.js',
+      'analytics.js',
+      'emulator/consoles.js',
+      'emulator/rom-acquire.js'
+    );
     ia = stubIaClient(window);
     if (opts && opts.saved) ia.saved = opts.saved;
     loadClassic(window, 'emulator/launch.js');
@@ -567,7 +575,13 @@ describe('?rom= deep links launch cartridges and hand off discs', () => {
 
   it('shows a cartridge screen while a deep-linked ROM is still downloading', async () => {
     window = appWindow(PAGE, { url: 'https://x/emulator/nes/?rom=Zelda' });
-    loadClassic(window, 'analytics.js', 'emulator/consoles.js', 'emulator/rom-acquire.js');
+    loadClassic(
+      window,
+      'site.js',
+      'analytics.js',
+      'emulator/consoles.js',
+      'emulator/rom-acquire.js'
+    );
     /** @type {() => void} */
     let release = () => {};
     const gate = new Promise((resolve) => {

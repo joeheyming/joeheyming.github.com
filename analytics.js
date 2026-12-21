@@ -638,57 +638,6 @@ window.yieldToMain = function yieldToMain() {
   });
 };
 
-// Resolve after the current frame has painted: a rAF callback runs before the
-// paint, the timer it sets runs after. rAF pauses in a hidden tab, so a timer
-// also ends the wait. Whichever fires first wins, and the other is a no-op.
-// The 250ms cap can resolve before a very slow visible frame paints; that is
-// the trade for never stalling a continuation in a background tab.
-// Every page loads this file in <head>, so callers use it without a guard.
-window.afterNextPaint = function afterNextPaint() {
-  return new Promise(function (resolve) {
-    let done = false;
-    function finish() {
-      if (done) return;
-      done = true;
-      setTimeout(resolve, 0);
-    }
-    (window.requestAnimationFrame || setTimeout)(finish);
-    setTimeout(finish, 250);
-  });
-};
-
-// Trailing-edge debounce for input handlers. schedule(...args) restarts the
-// timer and the latest arguments win. flush() runs a pending call now, and
-// cancel() drops it, for example on blur or close, so nothing fires after the
-// UI has gone away.
-window.debounceTask = function debounceTask(fn, ms) {
-  let timer = 0;
-  let pending = null;
-  function run() {
-    timer = 0;
-    const args = pending || [];
-    pending = null;
-    fn.apply(null, args);
-  }
-  return {
-    schedule(...args) {
-      pending = args;
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(run, ms);
-    },
-    flush() {
-      if (!timer) return;
-      clearTimeout(timer);
-      run();
-    },
-    cancel() {
-      if (timer) clearTimeout(timer);
-      timer = 0;
-      pending = null;
-    }
-  };
-};
-
 // gtag wraps history.pushState / replaceState on the instance and enhanced
 // measurement records each call as a page_view. In-page updates (Doom
 // ?flavor=, emulator ?rom=) go through the prototype so Back still works

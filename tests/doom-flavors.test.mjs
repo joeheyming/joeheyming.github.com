@@ -30,7 +30,7 @@ function mountFlavors() {
   );
   // jsdom has no layout or paint loop; a timer stands in for the next frame.
   window.requestAnimationFrame = (cb) => setTimeout(() => cb(Date.now()), 0);
-  loadClassic(window, 'analytics.js', '/doom/flavors.js');
+  loadClassic(window, 'site.js', 'analytics.js', '/doom/flavors.js');
   window.DoomFlavors.mount(window.document);
   return { window };
 }

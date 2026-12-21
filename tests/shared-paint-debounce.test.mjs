@@ -1,4 +1,4 @@
-// Behavior of the two page-wide helpers defined in analytics.js:
+// Behavior of the two page-wide helpers defined in site.js:
 // window.afterNextPaint (paint gap with a hidden-tab fallback) and
 // window.debounceTask (trailing debounce with schedule, flush, and cancel).
 
@@ -10,7 +10,7 @@ function page() {
   const window = appWindow('<!doctype html><html><body></body></html>', {
     url: 'http://localhost/'
   });
-  loadClassic(window, 'analytics.js');
+  loadClassic(window, 'site.js');
   return window;
 }
 

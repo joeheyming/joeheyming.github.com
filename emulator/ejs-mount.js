@@ -390,8 +390,13 @@
     }
 
     const attachLoader = function () {
+      const loaderUrl = 'https://cdn.emulatorjs.org/latest/data/loader.js';
+      if (document.querySelector('script[src="' + loaderUrl + '"]')) {
+        attachBrowserSaves();
+        return;
+      }
       const script = document.createElement('script');
-      script.src = 'https://cdn.emulatorjs.org/latest/data/loader.js';
+      script.src = loaderUrl;
       script.crossOrigin = 'anonymous';
       script.onload = function () {
         attachBrowserSaves();

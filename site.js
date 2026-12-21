@@ -12,6 +12,66 @@
 (function () {
   'use strict';
 
+  // Fallback definitions when /analytics.js is blocked by content blockers so
+  // interactive apps never throw on window.afterNextPaint / window.debounceTask.
+  if (typeof window.afterNextPaint !== 'function') {
+    window.afterNextPaint = function afterNextPaint() {
+      return new Promise(function (resolve) {
+        var done = false;
+        function finish() {
+          if (done) return;
+          done = true;
+          setTimeout(resolve, 0);
+        }
+        (window.requestAnimationFrame || setTimeout)(finish);
+        setTimeout(finish, 250);
+      });
+    };
+  }
+  if (typeof window.debounceTask !== 'function') {
+    window.debounceTask = function debounceTask(fn, ms) {
+      var timer = 0;
+      var pending = null;
+      function run() {
+        timer = 0;
+        var args = pending || [];
+        pending = null;
+        fn.apply(null, args);
+      }
+      return {
+        schedule: function () {
+          pending = Array.prototype.slice.call(arguments);
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(run, ms);
+        },
+        flush: function () {
+          if (!timer) return;
+          clearTimeout(timer);
+          run();
+        },
+        cancel: function () {
+          if (timer) clearTimeout(timer);
+          timer = 0;
+          pending = null;
+        }
+      };
+    };
+  }
+  // Polyfill ParentNode.prototype.replaceChildren for older browsers/webviews.
+  var replaceChildrenPolyfill = function replaceChildren() {
+    while (this.firstChild) this.removeChild(this.firstChild);
+    for (var i = 0; i < arguments.length; i++) {
+      var node = arguments[i];
+      this.appendChild(typeof node === 'string' ? document.createTextNode(node) : node);
+    }
+  };
+  if (typeof Element !== 'undefined' && !Element.prototype.replaceChildren) {
+    Element.prototype.replaceChildren = replaceChildrenPolyfill;
+  }
+  if (typeof DocumentFragment !== 'undefined' && !DocumentFragment.prototype.replaceChildren) {
+    DocumentFragment.prototype.replaceChildren = replaceChildrenPolyfill;
+  }
+
   var self = document.currentScript;
   if (!self) return;
 
