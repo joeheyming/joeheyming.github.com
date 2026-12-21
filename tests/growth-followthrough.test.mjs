@@ -19,7 +19,8 @@ test('GBA rom list opens a window instead of painting the whole collection', asy
   dom.window.EMULATOR_CONSOLES = {
     gba: { id: 'gba', iaBaseUrl: 'https://archive.org/download/example', title: 'GBA' }
   };
-  // Every real page loads analytics.js first; rom-browser uses its paint helper.
+  // Every real page loads site.js and analytics.js first; rom-browser uses their paint helpers.
+  dom.window.eval(readFileSync(path.join(ROOT, 'site.js'), 'utf8'));
   dom.window.eval(readFileSync(path.join(ROOT, 'analytics.js'), 'utf8'));
   dom.window.eval(readFileSync(path.join(ROOT, 'emulator/rom-browser.js'), 'utf8'));
   const el = dom.window.document.createElement('rom-browser');

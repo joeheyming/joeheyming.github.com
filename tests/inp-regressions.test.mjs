@@ -473,7 +473,7 @@ test('Doom hero click paints Loading before its bookkeeping and launch', () => {
 });
 
 test('afterNextPaint waits for a frame instead of yielding', () => {
-  const source = readFileSync(path.join(ROOT, 'analytics.js'), 'utf8');
+  const source = readFileSync(path.join(ROOT, 'site.js'), 'utf8');
   assert.match(
     source,
     /window\.afterNextPaint = function afterNextPaint\(\) \{[\s\S]*requestAnimationFrame[\s\S]*setTimeout\(finish, 250\)/

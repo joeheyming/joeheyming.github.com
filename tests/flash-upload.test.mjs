@@ -119,6 +119,7 @@ function bootFlash(window) {
   window.crossOriginIsolated = true;
   loadClassic(
     window,
+    'site.js',
     'analytics.js',
     'emulator/consoles.js',
     'emulator/rom-acquire.js',

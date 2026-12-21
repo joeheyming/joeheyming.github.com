@@ -1612,6 +1612,10 @@
       `;
       document.getElementById('cancelDeeplinkBtn')?.addEventListener('click', returnToGameList);
 
+      // Paint the loading screen before fetching/searching the catalog so the
+      // tap's INP closes on the visual feedback frame.
+      await window.afterNextPaint();
+
       try {
         const roms = await listRoms(cfg);
         const rom = acquire.findRomByQuery(roms, wanted);
@@ -1639,6 +1643,11 @@
       controller.abort();
       returnToGameList();
     });
+
+    // Let the browser paint the "Reading cartridge" card before starting
+    // catalog lookup / IndexedDB / network work so the tap's INP closes fast.
+    await window.afterNextPaint();
+    if (controller.signal.aborted) return;
 
     try {
       const ia = acquire && acquire.createIaClient(cfg);

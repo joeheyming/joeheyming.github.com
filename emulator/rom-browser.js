@@ -1743,10 +1743,8 @@ class RomBrowserElement extends HTMLElement {
   // Fuzzy match score (higher = better, 0 = no match). Borrowed from
   // the sega rom browser since it already scored exact substring hits
   // ahead of in-order character matches and was the better UX of the two.
-  fuzzyScore(text, query) {
-    const t = normalizeSearchText(text);
-    const q = normalizeSearchText(query);
-    if (!q) return 0;
+  _scoreNormalized(t, q) {
+    if (!q || !t) return 0;
 
     if (t.includes(q)) return 1000 + (1000 - t.indexOf(q));
 
@@ -1770,6 +1768,10 @@ class RomBrowserElement extends HTMLElement {
     return qi === q.length ? score : 0;
   }
 
+  fuzzyScore(text, query) {
+    return this._scoreNormalized(normalizeSearchText(text), normalizeSearchText(query));
+  }
+
   _announceSearchCount(count) {
     const status = this.shadowRoot && this.shadowRoot.getElementById('searchStatus');
     if (!status || !this.allRoms.length) return;
@@ -1777,17 +1779,23 @@ class RomBrowserElement extends HTMLElement {
   }
 
   handleSearch(query) {
-    if (!normalizeSearchText(query)) {
+    const normQuery = normalizeSearchText(query);
+    if (!normQuery) {
       this.filteredRoms = [...this.allRoms];
     } else {
-      const scored = this.allRoms
-        .map((rom) => ({
-          rom,
-          score: Math.max(this.fuzzyScore(rom.title, query), this.fuzzyScore(rom.name, query))
-        }))
-        .filter(({ score }) => score > 0)
-        .sort((a, b) => b.score - a.score);
-
+      const scored = [];
+      for (let i = 0; i < this.allRoms.length; i++) {
+        const rom = this.allRoms[i];
+        if (rom._normTitle === undefined) rom._normTitle = normalizeSearchText(rom.title);
+        if (rom._normName === undefined) rom._normName = normalizeSearchText(rom.name);
+        let score = this._scoreNormalized(rom._normTitle, normQuery);
+        if (rom._normName !== rom._normTitle) {
+          const nameScore = this._scoreNormalized(rom._normName, normQuery);
+          if (nameScore > score) score = nameScore;
+        }
+        if (score > 0) scored.push({ rom, score });
+      }
+      scored.sort((a, b) => b.score - a.score);
       this.filteredRoms = scored.map(({ rom }) => rom);
     }
     this.renderRoms(this.filteredRoms);
