@@ -1500,6 +1500,18 @@ kbd {
   color: var(--accent-bright, var(--text));
 }
 
+/* Static console intro: the same text for crawlers and visitors. It sits
+ * outside #boot-card, so launch.js never replaces it. */
+.emu-intro {
+  margin: 12px auto 0;
+  max-width: 60ch;
+  padding: 0 16px;
+  font-size: 13px;
+  color: var(--text-dim);
+  text-align: center;
+  line-height: 1.5;
+}
+
 /* Deep-link wait: a dark cartridge screen inside the boot card. */
 .rom-crt {
   margin: 0 0 16px;

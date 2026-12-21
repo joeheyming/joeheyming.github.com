@@ -111,7 +111,6 @@ function landerHtml(cfg) {
   const canonical = `https://joeheyming.github.io/emulator/${id}/`;
   const preview = `https://joeheyming.github.io/emulator/${id}/${id}-preview.png`;
   const fileAccept = cfg.fileAccept || '.zip,.7z';
-  const extsLabel = cfg.fileExtsLabel || fileAccept;
   const imageAlt = desktop
     ? `${title}, with a link to the desktop emulator`
     : `${title} emulator running in a web browser`;
@@ -279,6 +278,7 @@ function landerHtml(cfg) {
         </h1>
       </div>
 
+      ${desktop ? '' : `<p class="emu-intro">${escapeHtml(desc)}</p>`}
       <div class="boot-card" id="boot-card">
         ${
           desktop
@@ -302,12 +302,6 @@ function landerHtml(cfg) {
         </p>
         <p class="picker-help"><a href="/emulator/">All consoles</a></p>`
             : `<h2>${emoji} ${escapeHtml(title)} Emulator</h2>
-        <p class="picker-help">
-          Load your own
-          <code>${escapeHtml(extsLabel)}</code>
-          dump. Search results open on Internet Archive so you can download
-          there, then choose the saved file here. Powered by EmulatorJS.
-        </p>
         <p class="picker-help">
           <a href="/emulator/">All consoles</a>
           &middot;

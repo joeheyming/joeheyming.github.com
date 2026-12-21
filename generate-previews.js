@@ -121,20 +121,47 @@ const PAGES = [
     url: `${BASE_URL}/stepmania/`,
     output: 'stepmania/stepmania-preview.png',
     title: 'StepMania',
+    // The idle "Pick a song" home screen doesn't show the rhythm game in
+    // action. Launch a popular song with autoplay enabled and let it play
+    // into the chart so the preview shows falling arrows, active combos,
+    // and the live scoreboard.
     setup: async (page) => {
-      await page.waitForSelector('#sm-home');
-      await page.waitForTimeout(400);
+      const chip = page.locator('#sm-home-popular-chips a.sm-home-chip').first();
+      await chip.waitFor({ state: 'visible', timeout: 10000 });
+      const href = await chip.getAttribute('href');
+      if (!href) throw new Error('Popular song chip missing href');
+      const songUrl = new URL(href, `${BASE_URL}/stepmania/`);
+      songUrl.searchParams.set('autoplay', 'true');
+      songUrl.searchParams.set('difficulty', 'Hard');
+      await page.goto(songUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 30000 });
+
+      const playBtn = page.locator('loading-overlay #play-btn:not([disabled])');
+      await playBtn.waitFor({ state: 'visible', timeout: 30000 });
+      await playBtn.click();
+
+      // Wait for the song to get past the lead-in so a stream of arrows,
+      // judgments, and a real combo are visible on the playfield.
+      await page.waitForTimeout(14000);
     }
   },
   {
     url: `${BASE_URL}/piano-hero/`,
     output: 'piano-hero/piano-hero-preview.png',
     title: 'Piano Hero',
-    // The empty stage is mostly blank. Wait for the keyboard to render
-    // so the preview shows the piano + falling-notes canvas + toolbar.
+    // The empty stage is mostly blank. Load a curated song (Für Elise)
+    // and let it play past the 2.5s lead-in so the preview shows real
+    // falling notes landing on the lit keyboard.
     setup: async (page) => {
       await page.waitForSelector('.piano-keyboard .piano-key', { timeout: 5000 });
-      await page.waitForTimeout(300);
+      await page.click('#open-song-browser');
+      await page.locator('piano-hero-song-browser #tab-curated').click();
+      const firstSong = page.locator('piano-hero-song-browser #curated-grid button').first();
+      await firstSong.waitFor({ state: 'visible', timeout: 5000 });
+      await firstSong.click();
+      await page.waitForSelector('#now-playing.active', { timeout: 15000 });
+      // Past the 2.5s "Get Ready" lead-in so both hands have notes falling
+      // and active keys are lit on the keyboard.
+      await page.waitForTimeout(5000);
     }
   },
   {
@@ -630,9 +657,28 @@ const PAGES = [
     }
   },
   {
-    url: `${BASE_URL}/stock/`,
+    url: `${BASE_URL}/stock/?list=AAPL,MSFT,NVDA&range=3mo&norm=1`,
     output: 'stock/stock-preview.png',
-    title: 'Stock Ticker'
+    title: 'Stock Ticker',
+    setup: async (page) => {
+      // Wait for live quotes & chart to finish rendering so OG shows a real stock graph.
+      await page
+        .waitForFunction(
+          () => {
+            const loading = document.getElementById('chart-loading');
+            const empty = document.getElementById('chart-empty');
+            const tiles = document.querySelectorAll('#quote-tiles > *').length;
+            return (
+              tiles > 0 &&
+              (!loading || loading.classList.contains('hidden')) &&
+              (!empty || empty.classList.contains('hidden'))
+            );
+          },
+          { timeout: 15000 }
+        )
+        .catch(() => {});
+      await page.waitForTimeout(500);
+    }
   },
   {
     url: `${BASE_URL}/code-ide/`,
@@ -682,7 +728,37 @@ const PAGES = [
   {
     url: `${BASE_URL}/starwars/`,
     output: 'starwars/starwars-preview.png',
-    title: 'Star Wars ASCII'
+    title: 'Star Wars ASCII',
+    // Default capture can land on a blank transition frame (e.g. frame 48).
+    // Pause and paint frame 50 (the iconic ASCII "STAR WARS" title card near
+    // the beginning of the film) directly from window.film.
+    setup: async (page) => {
+      await page.evaluate(() => {
+        const endBtn = document.getElementById('btn-end');
+        if (endBtn) endBtn.click();
+        const film = /** @type {any} */ (window).film;
+        const LINES_PER_FRAME = 14;
+        if (!Array.isArray(film) || film.length < LINES_PER_FRAME) return;
+        const totalFrames = Math.floor(film.length / LINES_PER_FRAME);
+        const frame = 50;
+        const base = frame * LINES_PER_FRAME;
+        const lines = [];
+        for (let i = 1; i < LINES_PER_FRAME; i++) {
+          lines.push(film[base + i] || '');
+        }
+        const screenEl = document.getElementById('screen');
+        if (screenEl) screenEl.textContent = lines.join('\n');
+        const counterEl = document.getElementById('frame-counter');
+        if (counterEl) counterEl.textContent = `Frame ${frame + 1} / ${totalFrames}`;
+        const progressEl = /** @type {HTMLElement | null} */ (
+          document.getElementById('progress-bar')
+        );
+        if (progressEl) {
+          progressEl.style.width = ((frame / (totalFrames - 1)) * 100).toFixed(2) + '%';
+        }
+      });
+      await page.waitForTimeout(300);
+    }
   },
   {
     url: `${BASE_URL}/ascii/`,
