@@ -52,7 +52,8 @@ describe('site boot', () => {
         '/nav.js',
         '/feedback.js',
         '/share.js',
-        '/achievements.js'
+        '/achievements.js',
+        '/update-check.js'
       ]
     );
     for (const s of scripts) assert.equal(s.async, false, `${s.src} keeps insertion order`);
@@ -67,7 +68,8 @@ describe('site boot', () => {
         '/shared/app-registry.js',
         '/nav.js',
         '/share.js',
-        '/achievements.js'
+        '/achievements.js',
+        '/update-check.js'
       ]
     );
     assert.equal(scripts[2].getAttribute('data-nav-size'), 'compact');

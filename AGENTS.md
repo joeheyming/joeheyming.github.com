@@ -37,7 +37,7 @@ Copy the `<head>` from a recent app and adapt the title, description, canonical 
 - **`meta name="robots" content="index, follow"`** — required for Google indexing (see [Search indexing & SEO](#search-indexing--seo))
 - `description`, `og:*`, `twitter:*`, `canonical` pointing to `https://joeheyming.github.io/my-app/`
 - `og:image` / `twitter:image` pointing to the preview PNG (generated in step 4)
-- The shared scripts in order: async gtag loader, `/analytics.js`, then one `<script src="/site.js">` tag. `site.js` loads nav, feedback, share, and achievements; options go on its tag (`data-nav-size="compact"`, `data-share-fab="off"`, `data-skip="achievements"`). Don't list those four scripts separately; `npm run sync:site-boot` rewrites a page that does, and `tests/site-boot.test.mjs` fails until you run it.
+- The shared scripts in order: async gtag loader, `/analytics.js`, then one `<script src="/site.js">` tag. `site.js` loads nav, feedback, share, achievements, and `update-check.js` (a "This page was updated" banner when an open tab's page changes on deploy, via its ETag); options go on its tag (`data-nav-size="compact"`, `data-share-fab="off"`, `data-skip="achievements"`). Don't list those four scripts separately; `npm run sync:site-boot` rewrites a page that does, and `tests/site-boot.test.mjs` fails until you run it.
 - JSON-LD `SoftwareApplication` + breadcrumb (optional but good for SEO)
 
 ### 3. Register in `apps-registry.json`

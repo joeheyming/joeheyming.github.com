@@ -79,7 +79,8 @@
     { name: 'nav', src: '/nav.js', pass: ['data-nav-size'] },
     { name: 'feedback', src: '/feedback.js', pass: [] },
     { name: 'share', src: '/share.js', pass: ['data-share-fab'] },
-    { name: 'achievements', src: '/achievements.js', pass: [] }
+    { name: 'achievements', src: '/achievements.js', pass: [] },
+    { name: 'update', src: '/update-check.js', pass: [] }
   ];
   // The registry client has to run before any chrome that reads it. Feedback
   // does not, so a feedback-only page does not download the registry.

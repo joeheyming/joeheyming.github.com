@@ -265,7 +265,8 @@ describe('emulator console registry', () => {
       'https://archive.org/download/DreamcastCHD2020_P-Z'
     ]);
     assert.equal(dc.iaExternalDownload, true);
-    assert.equal(dc.iaAllowInBrowser, undefined);
+    assert.equal(dc.iaAllowInBrowser, true);
+    assert.equal(dc.iaInBrowserMaxMB, 64);
     assert.deepEqual(dc.biosIaFiles, [
       { remote: 'dc_boot.bin', path: 'dc/dc_boot.bin', size: 2097152 },
       { remote: 'dc_flash.bin', path: 'dc/dc_flash.bin', size: 131072 }
@@ -277,7 +278,7 @@ describe('emulator console registry', () => {
     const copy = `${dc.romHelp} ${(dc.howto || []).join(' ')} ${dc.biosHelp}`;
     assert.match(copy, /dc_boot\.bin/);
     assert.match(copy, /WebGL2/);
-    assert.ok(!/play in browser/i.test(copy));
+    assert.ok(/play in browser/i.test(copy));
     assert.ok(existsSync(join(repoRoot, 'emulator/dreamcast/flycast-wasm.data')));
     assert.ok(existsSync(join(repoRoot, 'emulator/dreamcast/flycast-report.json')));
     const report = JSON.parse(read('emulator/dreamcast/flycast-report.json'));

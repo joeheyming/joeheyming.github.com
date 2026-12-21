@@ -32,7 +32,8 @@
 //
 // A result plays in the page: the shell fetches the bytes and hands EmulatorJS
 // a File. `iaExternalDownload` marks a disc-sized collection. Those stay on
-// the download-then-load handoff unless `iaAllowInBrowser` is also set (PS1, PSP),
+// the download-then-load handoff unless `iaAllowInBrowser` is also set (Sega CD,
+// Saturn, Dreamcast, PS1, PSP),
 // in which case Play in browser is best-effort and Download instead remains.
 // `iaInBrowserMaxMB` sends a game bigger than that straight to the download
 // handoff, because the CORS proxies cannot carry it.
@@ -214,6 +215,8 @@
       iaDescriptionPrefix: 'Sega CD game',
       iaPreferMetadata: true,
       iaExternalDownload: true,
+      iaAllowInBrowser: true,
+      iaInBrowserMaxMB: 64,
       biosRequired: true,
       biosFileName: 'bios_CD_U.bin',
       biosStorageKey: 'segacd',
@@ -245,11 +248,11 @@
         'Pick US, EU, or JP BIOS above, or clear and load your own bios_CD_U.bin / bios_CD_E.bin / bios_CD_J.bin. Saved in this browser.',
       howto: [
         'Wait until BIOS says ready.',
-        'Browse the disc collection, download the .zip from Internet Archive, then Load local disc.',
+        'Browse the disc collection and choose Play in browser, or download the .zip from Internet Archive, then Load local disc.',
         'Chromebooks with little disk space may not have room for a full CD image.'
       ],
       romHelp:
-        'Discs are never streamed into the page. Download from Internet Archive, then load the saved file here. School Chromebooks with tiny disks may fail.',
+        'Browse the disc collection and choose Play in browser. Only discs up to 64 MB load in the page; most are bigger, so use Download instead and load the saved file here. School Chromebooks with tiny disks may fail.',
       controls: [
         { label: 'D-Pad', key: 'Arrow keys' },
         { label: 'A button', key: 'S' },
@@ -286,6 +289,8 @@
       iaFileExtensions: ['.chd'],
       iaPreferMetadata: true,
       iaExternalDownload: true,
+      iaAllowInBrowser: true,
+      iaInBrowserMaxMB: 64,
       biosRequired: true,
       // Canonical name yabause looks for; the IA dump is renamed on fetch.
       biosFileName: 'saturn_bios.bin',
@@ -302,12 +307,12 @@
         'BIOS auto-loads once from Internet Archive, then stays in this browser. Without it yabause falls back to an HLE BIOS that breaks many games.',
       howto: [
         'Wait until BIOS says ready.',
-        'Browse the disc collection, download the .chd from Internet Archive, then Load local disc.',
+        'Browse the disc collection and choose Play in browser, or download the .chd from Internet Archive, then Load local disc.',
         'Saturn is the heaviest console here — expect slowdown on Chromebooks and low-end laptops.',
         'Gamepad recommended.'
       ],
       romHelp:
-        'Discs are never streamed into the page. Download from Internet Archive, then load the saved .chd here. Games run 30–400 MB, so a Chromebook with a tiny disk may not have room.',
+        'Browse the disc collection and choose Play in browser. Only games up to 64 MB load in the page; most are bigger, so use Download instead and load the saved .chd here. A Chromebook with a tiny disk may not have room.',
       showSaveStates: true,
       controls: [
         { label: 'D-Pad', key: 'Arrow keys' },
@@ -353,6 +358,8 @@
       iaFileExtensions: ['.chd'],
       iaPreferMetadata: true,
       iaExternalDownload: true,
+      iaAllowInBrowser: true,
+      iaInBrowserMaxMB: 64,
       biosRequired: true,
       biosFileName: 'dc.zip',
       biosStorageKey: 'dreamcast',
@@ -379,12 +386,12 @@
         'BIOS auto-loads once from Internet Archive (dc_boot.bin and dc_flash.bin), then stays in this browser. A manual zip just needs those two files inside it.',
       howto: [
         'Wait until BIOS says ready. To load it yourself, zip dc_boot.bin (2 MB) and dc_flash.bin (128 KB). The zip can have any name. Put the files at the top, or inside a dc folder. dc_bios.bin counts as the boot file.',
-        'Browse the disc collection, download the .chd from Internet Archive, then Load local disc.',
-        'Games are large, often 200–900 MB. A .gdi is a file list and will not boot on its own.',
+        'Browse the disc collection and choose Play in browser, or download the .chd from Internet Archive, then Load local disc.',
+        'Most games are 200–900 MB, so Play in browser only works for the small ones. A .gdi is a file list and will not boot on its own.',
         'Dreamcast needs WebGL2. Arrow keys or a trackpad slide move the analog stick. Windows CE games such as Sega Rally 2 will not boot on this core.'
       ],
       romHelp:
-        'Discs are never streamed into the page. Download a .chd from Internet Archive, then load it here. BIOS auto-loads once. This core does not run Windows CE games.',
+        'Browse the disc collection and choose Play in browser. Only games up to 64 MB load in the page; most are 200–900 MB, so use Download instead and load the saved .chd here. BIOS auto-loads once. This core does not run Windows CE games.',
       showSaveStates: true,
       controls: [
         { label: 'D-Pad', key: 'Arrow keys' },
