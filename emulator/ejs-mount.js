@@ -310,6 +310,7 @@
     // They fall back to a SNES pad: Y/X/B/A, no shoulders, no stick.
     trackpadStickWanted = cfg.ejsCore === 'flycast';
     mouseStickWanted = cfg.ejsCore === 'n64';
+    blowMicWanted = cfg.ejsCore === 'nds';
     // Left stick is how you walk on these. The keys bound to the D-pad also
     // push that stick, and the emulator still receives them, so Control
     // Settings keeps working.
@@ -325,6 +326,8 @@
       window.EJS_VirtualGamepadSettings = neogeoTouchControls();
     } else if (cfg.ejsCore === 'pce') {
       window.EJS_VirtualGamepadSettings = pceTouchControls();
+    } else if (cfg.ejsCore === 'nds') {
+      window.EJS_VirtualGamepadSettings = ndsTouchControls();
     } else if (isSixButtonSega(cfg)) {
       window.EJS_VirtualGamepadSettings = segaTouchControls(cfg.ejsCore);
     } else {
@@ -825,6 +828,7 @@
       installTrackpadStick();
       installMouseStickDrag();
       installArrowStick();
+      installBlowMic();
       emu.on('start', function () {
         keepSavesInBrowser(emu);
         keepTouchPadVisible(emu);
@@ -832,6 +836,7 @@
         installTrackpadStick();
         installMouseStickDrag();
         installArrowStick();
+        installBlowMic();
         if (!pendingResume) return;
         pendingResume = false;
         loadQuickState();
@@ -961,7 +966,7 @@
   }
 
   /** Keys for the shortcuts this site adds. null means the player cleared it. */
-  const SITE_KEY_DEFAULTS = { save: 116, load: 120, fastForward: 32, keysList: 192 };
+  const SITE_KEY_DEFAULTS = { save: 116, load: 120, fastForward: 32, keysList: 192, blow: 77 };
   const SITE_KEYS_STORAGE = 'emu-site-keys';
   /** This visit's keys, kept when private mode refuses localStorage. */
   let siteKeysThisVisit = null;
@@ -1361,6 +1366,81 @@
     });
   }
 
+  let blowMicWanted = false;
+  let blowMicHeld = false;
+  /**
+   * melonDS feeds its microphone while RetroPad L2 (index 12) is held. The
+   * DS core's default option is "Blow Noise", so holding L2 is the whole
+   * blow. Index 12 is the same L2 the PSX pad uses above.
+   */
+  const BLOW_MIC_INDEX = 12;
+
+  /**
+   * @param {boolean} down
+   * @returns {boolean} false when the core is not running yet
+   */
+  function setBlowMic(down) {
+    const emu = window.EJS_emulator;
+    const gm = emu && emu.gameManager;
+    if (!gm || typeof gm.simulateInput !== 'function') return false;
+    gm.simulateInput(0, BLOW_MIC_INDEX, down ? 1 : 0);
+    return true;
+  }
+
+  function releaseBlowMic() {
+    if (!blowMicHeld) return;
+    blowMicHeld = false;
+    setBlowMic(false);
+  }
+
+  /**
+   * Hold the Blow key (M by default) to blow into the DS microphone. A key
+   * the player bound in Control settings belongs to the emulator, so this
+   * stays out of its way.
+   * @param {KeyboardEvent} event
+   */
+  function onBlowKey(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const keyCode = keyCodeOf(event);
+    if (!keyCode || keyCode !== siteKeys().blow) return;
+    if (event.type === 'keyup') {
+      if (!blowMicHeld) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      releaseBlowMic();
+      return;
+    }
+    if (!siteShortcutsOn()) return;
+    const target = event.target;
+    const tag = target && target.tagName;
+    if (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      (target && target.isContentEditable)
+    ) {
+      return;
+    }
+    const emu = window.EJS_emulator;
+    if (!gameIsOnScreen() && !(emu && emu.started)) return;
+    if (emulatorTakesKey(keyCode)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.repeat || blowMicHeld) return;
+    if (setBlowMic(true)) blowMicHeld = true;
+  }
+
+  function installBlowMic() {
+    if (!blowMicWanted || installBlowMic.installed) return;
+    installBlowMic.installed = true;
+    window.addEventListener('keydown', onBlowKey, true);
+    window.addEventListener('keyup', onBlowKey, true);
+    window.addEventListener('blur', releaseBlowMic);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) releaseBlowMic();
+    });
+  }
+
   function installGameKeys() {
     if (gameKeysInstalled) return;
     gameKeysInstalled = true;
@@ -1509,6 +1589,98 @@
         input_value: 3
       }
     ];
+  }
+
+  /**
+   * Nintendo DS pad for melonDS: A/B/X/Y, L/R, Select/Start, plus Mic (L2,
+   * index 12) for blowing into the microphone and Swap (R2, index 13) for
+   * swapping screens.
+   * @returns {object[]}
+   */
+  function ndsTouchControls() {
+    const face = [
+      { text: 'X', id: 'x', left: 40, top: 0, input_value: 9 },
+      { text: 'A', id: 'a', left: 81, top: 40, input_value: 8 },
+      { text: 'B', id: 'b', left: 40, top: 80, input_value: 0 },
+      { text: 'Y', id: 'y', left: 0, top: 40, input_value: 1 }
+    ].map((button) => Object.assign({ type: 'button', location: 'right', bold: true }, button));
+    return face.concat([
+      {
+        type: 'dpad',
+        id: 'dpad',
+        location: 'left',
+        left: '50%',
+        top: '50%',
+        joystickInput: false,
+        inputValues: [4, 5, 6, 7]
+      },
+      {
+        type: 'button',
+        text: 'L',
+        id: 'l',
+        location: 'left',
+        left: 3,
+        top: -90,
+        bold: true,
+        block: true,
+        input_value: 10
+      },
+      {
+        type: 'button',
+        text: 'R',
+        id: 'r',
+        location: 'right',
+        right: 3,
+        top: -90,
+        bold: true,
+        block: true,
+        input_value: 11
+      },
+      {
+        type: 'button',
+        text: 'Mic',
+        id: 'mic',
+        location: 'left',
+        left: 3,
+        top: -135,
+        fontSize: 15,
+        bold: true,
+        block: true,
+        input_value: BLOW_MIC_INDEX
+      },
+      {
+        type: 'button',
+        text: 'Swap',
+        id: 'swap',
+        location: 'right',
+        right: 3,
+        top: -135,
+        fontSize: 15,
+        bold: true,
+        block: true,
+        input_value: 13
+      },
+      {
+        type: 'button',
+        text: 'Select',
+        id: 'select',
+        location: 'center',
+        left: -5,
+        fontSize: 15,
+        block: true,
+        input_value: 2
+      },
+      {
+        type: 'button',
+        text: 'Start',
+        id: 'start',
+        location: 'center',
+        left: 60,
+        fontSize: 15,
+        block: true,
+        input_value: 3
+      }
+    ]);
   }
 
   /**
@@ -2259,6 +2431,8 @@
     installTrackpadStick,
     installMouseStickDrag,
     installArrowStick,
+    installBlowMic,
+    onBlowKey,
     emulatorTakesKey,
     siteShortcutsOn,
     siteKeys,
@@ -2274,6 +2448,7 @@
     installPspTouch,
     installPspDragAim,
     pspTouchControls,
+    ndsTouchControls,
     psxTouchControls,
     dreamcastTouchControls,
     neogeoTouchControls,

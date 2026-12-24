@@ -190,7 +190,7 @@
   const STICK_CORES = new Set(['n64', 'psx', 'psp', 'flycast']);
 
   /** The site shortcuts' keys before ejs-mount.js has loaded. */
-  const SITE_DEFAULTS = { save: 116, load: 120, fastForward: 32, keysList: 192 };
+  const SITE_DEFAULTS = { save: 116, load: 120, fastForward: 32, keysList: 192, blow: 77 };
 
   const SITE_ROWS = [
     { site: 'save', label: 'Save state' },
@@ -376,6 +376,7 @@
     if (cfg && cfg.ejsCore) {
       for (const row of SITE_ROWS) rows.push({ site: row.site, label: row.label });
     }
+    if (cfg && cfg.ejsCore === 'nds') rows.push({ site: 'blow', label: 'Blow into mic' });
     return rows;
   }
 

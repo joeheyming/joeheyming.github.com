@@ -156,11 +156,13 @@
       fileExtsLabel: '.zip / .chd / .iso',
       accentHex: '#0ea5e9',
       accentGoldHex: '#0369a1',
-      // Redump set, flat per-game .zip (each ~250-400 MB). `chd_segacd`
-      // is `is_dark: true` and 404s through every proxy.
-      iaBaseUrl: 'https://archive.org/download/sega_mega-cd_sega-cd',
+      // Redump set, flat per-game .chd (543 files). The old
+      // `sega_mega-cd_sega-cd` zip set answers 401 on its download host, so it
+      // is no longer used. Checked with scripts/check-ia-downloads.mjs.
+      iaBaseUrl: 'https://archive.org/download/sega-mega-sega-cd-redump-collection',
       iaThumbnailSystems: ['Sega - Mega-CD - Sega CD'],
       iaDescriptionPrefix: 'Sega CD game',
+      iaFileExtensions: ['.chd'],
       iaPreferMetadata: true,
       iaExternalDownload: true,
       iaAllowInBrowser: true,
@@ -207,13 +209,15 @@
       fileAccept: '.chd,.iso,.cue,.bin,.ccd,.mds,.zip',
       fileExtsLabel: '.chd / .iso',
       seoDescription:
-        'Browser Sega Saturn emulator. Search the 1G1R disc collection on Internet Archive, download a game, then load the saved .chd here — the BIOS auto-loads once and stays on this device. Powered by EmulatorJS and Yabause.',
+        'Browser Sega Saturn emulator. Search the USA disc collection on Internet Archive, download a game, then load the saved .chd here — the BIOS auto-loads once and stays on this device. Powered by EmulatorJS and Yabause.',
       // Emerald — the last hue the other consoles had not claimed.
       accentHex: '#059669',
       accentGoldHex: '#065f46',
-      // 1G1R CHD set: flat, single-file discs, no regional duplicates.
-      // Same shape as the PS1 CHD item, so the disc handoff flow applies.
-      iaBaseUrl: 'https://archive.org/download/sega-saturn-1g1r-chd-perfect-collection_202306',
+      // USA CHD set: flat, single-file discs (292 files). Same shape as the
+      // PS1 CHD item, so the disc handoff flow applies. The former 1G1R
+      // `..._202306` item answers 401 on its download host, so it is no longer
+      // used. Japan-only titles are not in this set.
+      iaBaseUrl: 'https://archive.org/download/sega-saturn-usa-rom-set',
       iaThumbnailSystems: ['Sega - Saturn'],
       iaDescriptionPrefix: 'Sega Saturn game',
       iaFileExtensions: ['.chd'],
