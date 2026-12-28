@@ -1,7 +1,18 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { CONFIG, messagesTabForRoom } from '../live-chat/config.js';
 import { colIndex, parseMessages } from '../live-chat/gviz.js';
 import { formatChatTime, formatChatTimeTitle, localTimeZoneLabel } from '../live-chat/time.js';
+
+describe('live chat room tab naming', () => {
+  it('maps each room to its own Messages_<room> tab and caps at 500', () => {
+    assert.equal(CONFIG.maxMessagesPerRoom, 500);
+    assert.equal(messagesTabForRoom('doom'), 'Messages_doom');
+    assert.equal(messagesTabForRoom('wordle-finder'), 'Messages_wordle-finder');
+    assert.equal(messagesTabForRoom(' Emulator! '), 'Messages_emulator');
+    assert.equal(messagesTabForRoom(''), 'Messages');
+  });
+});
 
 describe('live chat sheet parsing', () => {
   it('prefers the exact id column over uuid', () => {

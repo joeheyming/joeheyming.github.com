@@ -20,8 +20,8 @@ export const CONFIG = {
   minNickChars: 3,
   maxNickChars: 20,
 
-  // Cap mirrored in Apps Script (per room).
-  maxMessagesPerRoom: 300,
+  // Cap mirrored in Apps Script (per room tab).
+  maxMessagesPerRoom: 500,
 
   // Google Form `formResponse` URL.
   // https://docs.google.com/forms/d/e/<FORM_ID>/formResponse
@@ -50,6 +50,15 @@ export const CONFIG = {
   uuidKey: 'heyming-presence-id',
   demoKeyPrefix: 'heyming-live-chat-demo:'
 };
+
+export function messagesTabForRoom(room, c = CONFIG) {
+  const base = c.messagesTab || 'Messages';
+  const slug = String(room || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '');
+  return slug ? `${base}_${slug}` : base;
+}
 
 export function isConfigured(c = CONFIG) {
   return (

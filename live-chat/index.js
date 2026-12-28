@@ -6,7 +6,7 @@
  *   mountLiveChat({ room: 'doom' });
  */
 
-import { CONFIG, isConfigured } from './config.js';
+import { CONFIG, isConfigured, messagesTabForRoom } from './config.js';
 import { fetchTab, isEnabledCell, parseMessages, parseReactionEvents } from './gviz.js';
 import {
   applyReactionEvents,
@@ -490,7 +490,7 @@ export function mountLiveChat(opts = {}) {
     try {
       // headers=1: a text timestamp column otherwise comes back unlabeled,
       // and every row is dropped because no "message" column is found.
-      const table = await fetchTab(CONFIG.messagesTab, { headers: 1 });
+      const table = await fetchTab(messagesTabForRoom(room), { headers: 1 });
       const incoming = keepKnownTimes(parseMessages(table, room)).slice(-CONFIG.maxMessagesPerRoom);
       applyReactionEvents(incoming, parseReactionEvents(table, room));
       reactions.reconcile(seenReactIds(incoming));
