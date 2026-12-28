@@ -134,7 +134,6 @@ export class CubeView {
     this.root.textContent = '';
     this.scene = document.createElement('div');
     this.scene.className = 'cube-scene';
-    this.scene.tabIndex = 0;
     this.scene.setAttribute('role', 'img');
     this.scene.setAttribute('aria-label', 'Rubik\u2019s cube. Drag to turn it.');
     for (const [color, hex] of Object.entries(COLOR_HEX)) {
@@ -204,6 +203,20 @@ export class CubeView {
     const v = bottom ? BOTTOM_VIEW : DEFAULT_VIEW;
     this.rx = v.rx;
     this.ry = v.ry;
+    this.applyView();
+  }
+
+  /** Rotate the camera view by (drx, dry) degrees, clamped on X. */
+  nudgeView(drx, dry) {
+    this.rx = Math.max(-85, Math.min(85, this.rx + drx));
+    this.ry += dry;
+    this.applyView();
+  }
+
+  /** Reset the camera to the default isometric view. */
+  resetView() {
+    this.rx = DEFAULT_VIEW.rx;
+    this.ry = DEFAULT_VIEW.ry;
     this.applyView();
   }
 

@@ -928,3 +928,157 @@ button {
     animation: none;
   }
 }
+
+/* ---- D-pad turn pad, view pad, TV mode & Mobile mode ---- */
+
+.turn-pad {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0 8px;
+}
+
+.turn-btn {
+  padding: 10px 4px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-align: center;
+  min-height: 42px;
+}
+
+.view-pad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.view-btn {
+  padding: 7px 10px;
+  font-size: 0.85rem;
+}
+
+.btn:focus-visible,
+.btn:focus,
+.chip:focus-visible,
+.chip:focus,
+[role='tab']:focus-visible,
+[role='tab']:focus {
+  outline: 3px solid #38bdf8;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.35);
+}
+
+/* TV mode: fits 960x540 Bravia viewport without scrolling */
+body[data-layout='tv'] .site-head {
+  padding: 10px 18px 6px 116px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+body[data-layout='tv'] .site-head h1 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+body[data-layout='tv'] .tagline {
+  display: none;
+}
+
+body[data-layout='tv'] .tabs {
+  margin-top: 0;
+}
+
+body[data-layout='tv'] .layout {
+  grid-template-columns: minmax(270px, 320px) minmax(0, 1fr);
+  gap: 14px;
+  padding: 6px 18px 12px;
+  align-items: start;
+}
+
+body[data-layout='tv'] .stage {
+  position: static;
+  padding: 10px;
+}
+
+body[data-layout='tv'] .cube-host {
+  height: 220px;
+}
+
+body[data-layout='tv'] .panel {
+  padding: 12px 14px;
+  max-height: calc(100vh - 76px);
+  overflow-y: auto;
+}
+
+body[data-layout='tv'] .panel h2,
+body[data-layout='tv'] .play .summary,
+body[data-layout='tv'] .play .callout:not(.hint) {
+  display: none;
+}
+
+body[data-layout='tv'] .hud {
+  margin-bottom: 6px;
+  gap: 8px;
+}
+
+body[data-layout='tv'] .turn-pad {
+  margin: 6px 0;
+  gap: 6px;
+}
+
+body[data-layout='tv'] .turn-btn {
+  padding: 8px 4px;
+  min-height: 38px;
+  font-size: 0.95rem;
+}
+
+body[data-layout='tv'] .view-pad {
+  margin-bottom: 8px;
+}
+
+body[data-layout='tv'] .play-status {
+  margin: 4px 0;
+  min-height: 1.2em;
+  font-size: 0.85rem;
+}
+
+/* Mobile mode: stacked single-column with big thumb-friendly turn buttons */
+body[data-layout='mobile'] .site-head {
+  padding: 56px 12px 6px;
+}
+
+body[data-layout='mobile'] .tagline {
+  display: none;
+}
+
+body[data-layout='mobile'] .layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 6px 12px 32px;
+}
+
+body[data-layout='mobile'] .stage {
+  position: static;
+  padding: 10px;
+}
+
+body[data-layout='mobile'] .cube-host {
+  height: 230px;
+}
+
+body[data-layout='mobile'] .turn-pad {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+body[data-layout='mobile'] .turn-btn {
+  min-height: 48px;
+  font-size: 1.05rem;
+}
+
+body[data-layout='mobile'] .play .callout:not(.hint) {
+  display: none;
+}

@@ -205,12 +205,12 @@ async function showTab(requested, params = {}, { push = true } = {}) {
   for (const b of modeButtons) {
     const on = b.dataset.tab === modeId;
     b.setAttribute('aria-selected', String(on));
-    b.tabIndex = on ? 0 : -1;
+    b.tabIndex = 0;
   }
   for (const b of lessonButtons) {
     const on = isLesson && b.dataset.tab === id;
     b.setAttribute('aria-selected', String(on));
-    b.tabIndex = on || (!isLesson && b.dataset.tab === lastLesson) ? 0 : -1;
+    b.tabIndex = 0;
   }
   els.panel.setAttribute('aria-labelledby', `tab-${id}`);
   if (push && location.hash !== `#${id}`) history.replaceState(null, '', `#${id}`);
@@ -302,6 +302,33 @@ els.flip.addEventListener('click', () => {
   els.flip.setAttribute('aria-pressed', String(bottom));
   els.flip.textContent = bottom ? 'See top' : 'See bottom';
 });
+
+// ---- layout: TV, mobile or desktop, picked from the browser itself ----
+//
+// TV: the Heyming OS TV shell, or the site-wide ?tv=1 flag. Mobile: a narrow
+// window or a touch screen. Everything else is desktop. Resizing re-checks.
+
+function detectLayout() {
+  if (
+    new URLSearchParams(location.search).get('tv') === '1' ||
+    window.__WATCH_TV__ ||
+    document.documentElement.dataset.shell === 'android-tv'
+  ) {
+    return 'tv';
+  }
+  const touchOnly = window.matchMedia('(pointer: coarse)').matches;
+  if (window.innerWidth <= 720 || (touchOnly && window.innerWidth <= 900)) {
+    return 'mobile';
+  }
+  return 'desktop';
+}
+
+function applyLayout() {
+  els.body.dataset.layout = detectLayout();
+}
+
+window.addEventListener('resize', applyLayout);
+applyLayout();
 
 els.controls.addEventListener('click', (e) => {
   const ctl = e.target.closest('[data-ctl]')?.dataset.ctl;

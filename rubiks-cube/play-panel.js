@@ -62,6 +62,27 @@ export function mountPlay(app, container, params = {}) {
         <div class="stat"><span class="stat-label">Best</span><span class="stat-value" data-best>none yet</span></div>
       </div>
       <p class="play-status" role="status" aria-live="polite" data-status></p>
+      <div class="turn-pad" role="group" aria-label="Turn faces">
+        <button type="button" class="btn turn-btn" data-move="U" aria-label="Turn top clockwise">U</button>
+        <button type="button" class="btn turn-btn" data-move="U'" aria-label="Turn top counter-clockwise">U&rsquo;</button>
+        <button type="button" class="btn turn-btn" data-move="R" aria-label="Turn right clockwise">R</button>
+        <button type="button" class="btn turn-btn" data-move="R'" aria-label="Turn right counter-clockwise">R&rsquo;</button>
+        <button type="button" class="btn turn-btn" data-move="F" aria-label="Turn front clockwise">F</button>
+        <button type="button" class="btn turn-btn" data-move="F'" aria-label="Turn front counter-clockwise">F&rsquo;</button>
+        <button type="button" class="btn turn-btn" data-move="L" aria-label="Turn left clockwise">L</button>
+        <button type="button" class="btn turn-btn" data-move="L'" aria-label="Turn left counter-clockwise">L&rsquo;</button>
+        <button type="button" class="btn turn-btn" data-move="D" aria-label="Turn bottom clockwise">D</button>
+        <button type="button" class="btn turn-btn" data-move="D'" aria-label="Turn bottom counter-clockwise">D&rsquo;</button>
+        <button type="button" class="btn turn-btn" data-move="B" aria-label="Turn back clockwise">B</button>
+        <button type="button" class="btn turn-btn" data-move="B'" aria-label="Turn back counter-clockwise">B&rsquo;</button>
+      </div>
+      <div class="view-pad" role="group" aria-label="Rotate cube view">
+        <button type="button" class="btn view-btn" data-view="left" aria-label="Rotate view left">&larr; View</button>
+        <button type="button" class="btn view-btn" data-view="right" aria-label="Rotate view right">View &rarr;</button>
+        <button type="button" class="btn view-btn" data-view="up" aria-label="Tilt view up">&uarr; Tilt</button>
+        <button type="button" class="btn view-btn" data-view="down" aria-label="Tilt view down">&darr; Tilt</button>
+        <button type="button" class="btn view-btn" data-view="reset" aria-label="Reset cube view">Reset view</button>
+      </div>
       <div class="row">
         <button type="button" class="btn primary" data-act="scramble">New scramble</button>
         <button type="button" class="btn" data-act="undo">Undo</button>
@@ -245,6 +266,21 @@ export function mountPlay(app, container, params = {}) {
   };
 
   const onClick = (e) => {
+    const moveBtn = e.target.closest('[data-move]');
+    if (moveBtn) {
+      userMove(moveBtn.dataset.move);
+      return;
+    }
+    const viewBtn = e.target.closest('[data-view]');
+    if (viewBtn) {
+      const dir = viewBtn.dataset.view;
+      if (dir === 'left') view.nudgeView(0, -35);
+      else if (dir === 'right') view.nudgeView(0, 35);
+      else if (dir === 'up') view.nudgeView(25, 0);
+      else if (dir === 'down') view.nudgeView(-25, 0);
+      else if (dir === 'reset') view.resetView();
+      return;
+    }
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'scramble') scramble();
     else if (act === 'undo') undo();
