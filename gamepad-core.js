@@ -60,12 +60,10 @@ export function axisCurve(value, deadzone = DEFAULT_AXIS_DEADZONE, exponent = 2)
 }
 
 export function firstConnectedPad(gamepads) {
-  const pads = gamepads || [];
-  for (let index = 0; index < pads.length; index += 1) {
-    const pad = pads[index];
-    if (pad && pad.connected !== false) return pad;
-  }
-  return null;
+  const pads = (gamepads || []).filter((pad) => pad && pad.connected !== false);
+  // Android TV can list its own remote as a pad with no mapping, ahead of
+  // a PS4 controller. Prefer the standard layout, the one with real buttons.
+  return pads.find((pad) => pad.mapping === 'standard') || pads[0] || null;
 }
 
 export function readGamepads(navigatorObject = globalThis.navigator) {

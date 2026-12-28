@@ -39,6 +39,7 @@ import { ensureEngine } from './engine.js';
 import { mountDoomChat } from './live-chat-mount.js';
 import './touch-input.js';
 import './gamepad-input.js';
+import './remote-keys.js';
 import { syncSavesToIDB } from './uzdoom-loader-idbfs.js';
 import { installUzdomLoaderEngine } from './uzdoom-loader-engine.js';
 import { installWebGLReadPixelsShim } from './webgl-readpixels.js';

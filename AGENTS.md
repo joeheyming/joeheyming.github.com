@@ -259,6 +259,17 @@ Two consequences for code:
 
 ---
 
+## Android TV WebView (`joeheyming-tv`)
+
+Lessons verified on a Sony Bravia Android TV running the `joeheyming-tv` WebView shell (`io.heyming.site`):
+
+- **TV remote keys arrive with `code: ''`.** Android WebView delivers `DPAD_*` / `DPAD_CENTER` as trusted `KeyboardEvent`s with the right `key` and `keyCode` (`Enter`/13, `ArrowUp`/38, etc.) but an empty `code` (remotes have no keyboard scancode). Engines that read `event.code` (like SDL/Emscripten in `doom/`) silently drop them. Handle this in the app's JS (see `doom/remote-keys.js`), not with per-page exceptions in the TV shell.
+- **The TV remote can enumerate as `navigator.getGamepads()[0]`.** On Sony Bravia, `SONY TV VRC 001` (`mapping: ''`) appears ahead of a paired PS4 controller (`mapping: 'standard'`). Never assume slot 0 is the real gamepad. `gamepad-core.js` (`firstConnectedPad`) prefers `mapping === 'standard'` before falling back to the first connected pad; new gamepad code should use `gamepad-core.js` (or iterate all pads like `stepmania/js/gamepad.js`).
+- **Keep input logic in JS, not the TV shell.** The shell passes D-pad, OK, and gamepad events straight through to WebView. Pages that own a gamepad during active gameplay set `document.documentElement.dataset.gamepadNav = 'game'` so the shell forwards gamepad buttons directly to WebView without Android fallback keys (e.g. Circle → Back).
+- **Local COI testing on Android TV.** Chromium will not register `coi-serviceworker.js` or enable `crossOriginIsolated` over a bypassed self-signed LAN HTTPS cert. For local WASM/SAB testing on the TV, serve over `http://localhost:<port>` with COOP/COEP headers (`scripts/dev-server.py --http --port 8088`), forward with `adb reverse tcp:8088 tcp:8088`, and include `http://localhost:8088` in the shell's `setCrossOriginIsolatedAllowlist`.
+
+---
+
 ## Doom assets
 
 Do not commit `.wad` files. `.gitignore` ignores `*.wad`.

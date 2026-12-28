@@ -30,6 +30,13 @@ import { chatTimeStamp, formatChatTime, formatChatTimeTitle, localTimeZoneLabel 
 
 function isDesktop() {
   try {
+    if (
+      window.__WATCH_TV__ ||
+      document.documentElement.dataset.shell === 'android-tv' ||
+      new URLSearchParams(location.search).get('tv') === '1'
+    ) {
+      return false;
+    }
     if (window.matchMedia('(max-width: 768px)').matches) return false;
     if (
       window.matchMedia('(pointer: coarse)').matches &&

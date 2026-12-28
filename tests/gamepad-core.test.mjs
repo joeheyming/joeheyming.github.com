@@ -52,6 +52,13 @@ describe('gamepad normalization', () => {
     assert.equal(firstConnectedPad([]), null);
   });
 
+  it('prefers the standard-mapped controller over an unmapped TV remote', () => {
+    const remote = pad({ index: 0, mapping: '' });
+    const controller = pad({ index: 1, mapping: 'standard' });
+    assert.equal(firstConnectedPad([remote, controller]), controller);
+    assert.equal(firstConnectedPad([remote]), remote);
+  });
+
   it('builds a named W3C-standard snapshot', () => {
     const controller = pad();
     controller.buttons[STANDARD_BUTTONS.SOUTH] = button(true);

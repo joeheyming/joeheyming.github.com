@@ -11,6 +11,7 @@ const LAUNCH_MODULES = [
   './engine.js',
   './touch-input.js',
   './gamepad-input.js',
+  './remote-keys.js',
   './uzdoom-loader-engine.js'
 ].map((spec) => new URL(spec, import.meta.url).href);
 

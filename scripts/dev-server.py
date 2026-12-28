@@ -284,6 +284,12 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
                              "no-store, no-cache, must-revalidate, max-age=0")
             self.send_header("Pragma", "no-cache")
             self.send_header("Expires", "0")
+        # Send COOP/COEP directly so cross-origin isolation (SharedArrayBuffer)
+        # works over self-signed HTTPS on LAN devices where Chromium refuses to
+        # register coi-serviceworker.js.
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "credentialless")
+        self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
         super().end_headers()
 
 
