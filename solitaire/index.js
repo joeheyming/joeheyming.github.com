@@ -48,6 +48,14 @@ let timerInterval = null;
 let autoCompleteTimer = null;
 let winAnimFrame = null;
 let dragSession = null;
+let suppressNextClick = false;
+
+const SUIT_NAMES = {
+  spades: 'spades',
+  hearts: 'hearts',
+  clubs: 'clubs',
+  diamonds: 'diamonds'
+};
 
 function loadPrefs() {
   try {
@@ -189,6 +197,8 @@ function createCardElement(card, meta) {
 
   const rankLabel = RANK_LABELS[card.rank];
   const suitSymbol = SUIT_SYMBOLS[card.suit];
+  const suitName = SUIT_NAMES[card.suit] || card.suit;
+  el.setAttribute('aria-label', `${rankLabel} of ${suitName}`);
 
   const topCorner = document.createElement('div');
   topCorner.className = 'card-corner top';
@@ -211,7 +221,57 @@ function isSameSelection(a, b) {
   return a.zone === b.zone && a.index === b.index && a.cardIndex === b.cardIndex;
 }
 
+function captureFocusTarget() {
+  const active = document.activeElement;
+  if (!active || active === document.body || active === document.documentElement) return null;
+  if (active.classList.contains('card') && active.dataset.zone) {
+    return {
+      zone: active.dataset.zone,
+      index: active.dataset.index !== undefined ? Number(active.dataset.index) : undefined,
+      cardId: active.dataset.cardId
+    };
+  }
+  if (
+    (active.classList.contains('foundation-slot') || active.classList.contains('tableau-col')) &&
+    active.dataset.zone
+  ) {
+    return {
+      zone: active.dataset.zone,
+      index: Number(active.dataset.index)
+    };
+  }
+  return null;
+}
+
+function restoreFocusTarget(target) {
+  if (!target) return;
+  let next = null;
+  if (target.zone === 'waste') {
+    next = wasteEl.querySelector('.card[tabindex="0"]') || stockEl;
+  } else if (target.zone === 'foundation') {
+    const slotEl = foundationEls[target.index];
+    if (slotEl) {
+      next = slotEl.querySelector('.card[tabindex="0"]') || slotEl;
+    }
+  } else if (target.zone === 'tableau') {
+    const colEl = tableauEls[target.index];
+    if (colEl) {
+      if (target.cardId) {
+        next = colEl.querySelector(`.card[data-card-id="${target.cardId}"][tabindex="0"]`);
+      }
+      if (!next) {
+        const cards = colEl.querySelectorAll('.card[tabindex="0"]');
+        next = cards.length > 0 ? cards[cards.length - 1] : colEl;
+      }
+    }
+  }
+  if (next && typeof next.focus === 'function') {
+    next.focus({ preventScroll: true });
+  }
+}
+
 function render() {
+  const focusTarget = captureFocusTarget();
   scoreEl.textContent = String(state.score);
   movesEl.textContent = String(state.moves);
   timeEl.textContent = formatTime(elapsedSeconds);
@@ -261,6 +321,8 @@ function render() {
     );
     const pile = state.foundations[idx];
     if (pile.length > 0) {
+      slotEl.removeAttribute('role');
+      slotEl.removeAttribute('tabindex');
       const topCard = pile[pile.length - 1];
       const meta = { zone: 'foundation', index: idx };
       const cardEl = createCardElement(topCard, meta);
@@ -269,6 +331,9 @@ function render() {
       }
       attachCardInteractions(cardEl, meta);
       slotEl.appendChild(cardEl);
+    } else {
+      slotEl.setAttribute('role', 'button');
+      slotEl.tabIndex = 0;
     }
   });
 
@@ -279,6 +344,13 @@ function render() {
     colEl.innerHTML = '';
     const pile = state.tableau[colIdx];
     colEl.classList.toggle('has-cards', pile.length > 0);
+    if (pile.length > 0) {
+      colEl.removeAttribute('role');
+      colEl.removeAttribute('tabindex');
+    } else {
+      colEl.setAttribute('role', 'button');
+      colEl.tabIndex = 0;
+    }
     colEl.classList.toggle(
       'is-hint-target',
       Boolean(hintHighlight?.to?.zone === 'tableau' && hintHighlight.to.index === colIdx)
@@ -317,6 +389,8 @@ function render() {
 
   if (state.won) {
     handleWin();
+  } else {
+    restoreFocusTarget(focusTarget);
   }
 }
 
@@ -402,6 +476,18 @@ function getMovingCards(meta) {
 }
 
 function attachCardInteractions(cardEl, meta) {
+  cardEl.setAttribute('role', 'button');
+  cardEl.tabIndex = 0;
+
+  cardEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (suppressNextClick) {
+      suppressNextClick = false;
+      return;
+    }
+    handleCardClick(meta);
+  });
+
   cardEl.addEventListener('dblclick', (e) => {
     e.stopPropagation();
     handleCardDoubleClick(meta);
@@ -458,10 +544,13 @@ function attachCardInteractions(cardEl, meta) {
       dragSession = null;
 
       if (!session.active) {
-        handleCardClick(session.meta);
         return;
       }
 
+      suppressNextClick = true;
+      setTimeout(() => {
+        suppressNextClick = false;
+      }, 0);
       cleanupDragVisual(session);
       const target = findDropTarget(upEvt.clientX, upEvt.clientY);
       if (target) {
@@ -565,6 +654,7 @@ function handleWin() {
   )}`;
   winBestEl.textContent = `Best Score: ${prefs.bestScore} • Games Won: ${prefs.wins}`;
   winOverlay.hidden = false;
+  playAgainBtn.focus({ preventScroll: true });
   startWinCascade();
 }
 

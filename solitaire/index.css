@@ -331,6 +331,26 @@ body {
   box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.35), 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
+.card:focus-visible,
+.card:focus,
+.pile-slot:focus-visible,
+.pile-slot:focus,
+.tableau-col:focus-visible,
+.tableau-col:focus,
+.btn:focus-visible,
+.mode-btn:focus-visible {
+  outline: 3px solid #38bdf8;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.35);
+}
+
+.card.is-selected:focus-visible,
+.card.is-selected:focus {
+  outline: 3px solid var(--gold);
+  outline-offset: -1px;
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.65), 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
 .is-hint-source,
 .is-hint-target {
   outline: 3px solid var(--gold) !important;
