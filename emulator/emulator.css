@@ -1942,12 +1942,19 @@ kbd {
   font-size: 15px;
 }
 
-/* Hide mouse-oriented site chrome on lean-back surfaces */
+/* Hide mouse-oriented site chrome and touch overlays on lean-back surfaces */
 :root[data-mode='tv'] feedback-button,
 :root[data-mode='tv'] share-button,
 :root[data-mode='tv'] .share-overlay,
-:root[data-mode='tv'] .related-projects-container {
+:root[data-mode='tv'] .related-projects-container,
+:root[data-mode='tv'] #game .ejs_virtualGamepad_parent {
   display: none !important;
+}
+
+/* Keep the center Select / Start / Fast / Slow cluster tucked low on touch screens. */
+#game .ejs_virtualGamepad_bottom {
+  bottom: 0 !important;
+  height: 74px !important;
 }
 
 @media (max-width: 768px) {

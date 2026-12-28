@@ -16,19 +16,24 @@
    * @param {File|null} [opts.biosFile]
    * @param {() => void} [opts.onExit] — Exit Emulation toolbar callback
    */
-  // Chrome often leaves slot 0 empty and puts a DualShock 4 at index 1.
-  // EmulatorJS then looks up its pad list by that index and misses the
-  // controller. Repack connected pads into the lowest slots, and report the
-  // new slot as `index`, before the loader starts polling.
+  // Chrome often leaves slot 0 empty and puts a DualShock 4 at index 1, and
+  // Android TV can put its own unmapped remote in slot 0 ahead of a PS4 pad.
+  // EmulatorJS looks up Player 1 by slot 0, so repack connected pads with
+  // standard-mapped controllers first and report the new slot as `index`.
   function packGamepadSlots(pads) {
     const list = pads ? Array.from(pads) : [];
-    const connected = [];
+    const standard = [];
+    const other = [];
     for (let i = 0; i < list.length; i++) {
-      if (list[i]) connected.push(list[i]);
+      const pad = list[i];
+      if (!pad) continue;
+      if (pad.mapping === 'standard') standard.push(pad);
+      else other.push(pad);
     }
+    const connected = standard.concat(other);
     let alreadyPacked = true;
     for (let i = 0; i < connected.length; i++) {
-      if (connected[i].index !== i) alreadyPacked = false;
+      if (connected[i].index !== i || list[i] !== connected[i]) alreadyPacked = false;
     }
     if (alreadyPacked) return list;
 

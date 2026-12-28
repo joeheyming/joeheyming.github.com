@@ -45,6 +45,16 @@ describe('packGamepadSlots', () => {
     const packed = pack([pad, null]);
     assert.equal(packed[0], pad);
   });
+
+  it('places a standard-mapped controller in slot 0 ahead of an unmapped TV remote', () => {
+    const remote = { id: 'SONY TV VRC 001', index: 0, mapping: '' };
+    const ps4 = { id: 'Wireless Controller', index: 1, mapping: 'standard' };
+    const packed = pack([remote, ps4]);
+    assert.equal(packed[0].id, 'Wireless Controller');
+    assert.equal(packed[0].index, 0);
+    assert.equal(packed[1].id, 'SONY TV VRC 001');
+    assert.equal(packed[1].index, 1);
+  });
 });
 
 describe('flycast core URL', () => {
