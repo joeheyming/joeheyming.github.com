@@ -686,43 +686,6 @@
     takeArrow(event, el);
   });
 
-  // When nothing on the page is focused and an arrow goes unclaimed by any
-  // page or game listener, land focus on the first available control so
-  // remote-only and keyboard users are never stranded on document.body.
-  // Checking in a microtask lets every synchronous capture/bubble listener
-  // (including games registered on window after remote.js) run first.
-  function focusFirstAvailable() {
-    var start = document.querySelector('[data-initial-focus]');
-    if (start && focusIfIdle(start, false, true)) return true;
-    var list = [];
-    collectFocusable(openDialog(document) || document, list);
-    for (var i = 0; i < list.length; i += 1) {
-      var el = list[i];
-      if (el.classList && el.classList.contains('heyming-nav-toggle')) continue;
-      if (manualArrows(el) || poorArrowTarget(el)) continue;
-      if (focusIfIdle(el, false, true)) return true;
-    }
-    return false;
-  }
-
-  document.addEventListener('keydown', function (event) {
-    if (!plainArrow(event) || event.defaultPrevented || event.heymingHandled) return;
-    var active = document.activeElement;
-    if (active && active !== document.body && active !== document.documentElement) return;
-    var schedule =
-      typeof queueMicrotask === 'function'
-        ? queueMicrotask
-        : function (fn) {
-            Promise.resolve().then(fn);
-          };
-    schedule(function () {
-      if (event.defaultPrevented || event.heymingHandled) return;
-      var now = document.activeElement;
-      if (now && now !== document.body && now !== document.documentElement) return;
-      focusFirstAvailable();
-    });
-  });
-
   document.addEventListener('keydown', onKeyDown);
   document.addEventListener('keydown', onActivate);
 
