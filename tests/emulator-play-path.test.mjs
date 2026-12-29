@@ -451,12 +451,46 @@ it('shows the game list without waiting for the emulator runtime', async () => {
       return new Promise(() => {});
     }
   };
-  loadClassic(window, 'site.js', 'analytics.js', 'emulator/consoles.js', 'emulator/consoles-copy.js', 'emulator/launch.js');
+  loadClassic(
+    window,
+    'site.js',
+    'analytics.js',
+    'emulator/consoles.js',
+    'emulator/consoles-copy.js',
+    'emulator/launch.js'
+  );
   await Promise.resolve();
 
   const card = window.document.getElementById('boot-card');
   assert.match(card.textContent, /Load a ROM/);
   assert.doesNotMatch(card.textContent, /Preparing the emulator runtime/);
+  window.close();
+});
+
+it('starts PSP without isolation, on PPSSPP instead of EmulatorJS', async () => {
+  const window = appWindow('<div id="brand"></div><div id="boot-card"></div>', {
+    url: 'https://joeheyming.github.io/emulator/psp/'
+  });
+  window.crossOriginIsolated = false;
+  window.emulatorRomAcquire = {};
+  window.emulatorLeanback = { whenCoiSettled: () => Promise.resolve(false) };
+  loadClassic(
+    window,
+    'site.js',
+    'analytics.js',
+    'emulator/consoles.js',
+    'emulator/consoles-copy.js',
+    'emulator/launch.js'
+  );
+  await Promise.resolve();
+
+  const card = window.document.getElementById('boot-card');
+  await window.launchEmulator(new window.Blob(['umd']), 'Game.iso', { tracked: true });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.doesNotMatch(card.textContent, /Preparing the emulator runtime|Threads unavailable/);
+  assert.equal(card.querySelector('[data-single-thread]'), null);
+  assert.ok(window.__loadedScripts.includes('/emulator/psp/ppsspp-player.js'));
+  assert.ok(!window.__loadedScripts.some((src) => /ejs-mount|EmulatorJS|loader\.js/.test(src)));
   window.close();
 });
 
@@ -472,7 +506,10 @@ it('waits for isolation only when the core has no single-thread build', async ()
     settle = resolve;
   });
   window.emulatorLeanback = { whenCoiSettled: () => pending };
-  loadClassic(window, 'site.js', 'analytics.js', 'emulator/consoles.js', 'emulator/consoles-copy.js', 'emulator/launch.js');
+  loadClassic(window, 'site.js', 'analytics.js', 'emulator/consoles.js');
+  // No console ships a threads-only core today; pretend PSP still does.
+  window.EMULATOR_CONSOLES.psp.requiresThreads = true;
+  loadClassic(window, 'emulator/consoles-copy.js', 'emulator/launch.js');
   await Promise.resolve();
 
   const card = window.document.getElementById('boot-card');

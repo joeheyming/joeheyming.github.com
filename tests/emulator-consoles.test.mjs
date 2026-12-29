@@ -54,9 +54,9 @@ describe('emulator console registry', () => {
 
   it('gives every console the fields the shell reads', () => {
     for (const cfg of Object.values(consoles)) {
-      // Ruffle consoles (Flash) mount their own player; there is no EmulatorJS core.
-      // A desktop-only tile (3DS) has no core and no ROM picker.
-      const ruffle = cfg.player === 'ruffle';
+      // Ruffle (Flash) and PPSSPP (PSP) consoles mount their own player; there
+      // is no EmulatorJS core. A desktop-only tile (3DS) has no core and no ROM picker.
+      const ruffle = cfg.player === 'ruffle' || cfg.player === 'ppsspp';
       const desktop = cfg.desktopOnly === true;
       const fields = ['title', 'subtitle', 'emoji', 'accentHex'];
       if (!desktop) fields.push('fileAccept');
@@ -112,7 +112,8 @@ describe('emulator console registry', () => {
     const ps1 = Object.fromEntries(consoles.ps1.controls.map((r) => [r.label, r.key]));
     assert.equal(ps1['Analog stick'], 'Arrow keys');
     const psp = Object.fromEntries(consoles.psp.controls.map((r) => [r.label, r.key]));
-    assert.equal(psp['Analog'], 'Arrow keys / Drag');
+    assert.equal(psp['Analog'], 'Arrow keys / T F G H / Drag');
+    assert.equal(psp['Tap screen'], 'Presses ×');
     assert.equal(dc['A button'], 'X');
     assert.equal(dc['L / R triggers'], 'Tab / R');
     assert.equal(ps1['△ Triangle'], 'A');
@@ -225,12 +226,13 @@ describe('emulator console registry', () => {
     assert.doesNotMatch(html, /Play in browser|Powered by EmulatorJS/i);
   });
 
-  it('marks PSP as threads-only, disc-sized with in-page play, and BIOS-free', () => {
+  it('runs PSP on its own single-thread player, disc-sized with in-page play, and BIOS-free', () => {
     const psp = consoles.psp;
     assert.ok(psp, 'expected a psp console');
-    assert.equal(psp.ejsCore, 'psp');
-    // PPSSPP has no single-thread build; launch.js refuses to boot it without COI.
-    assert.equal(psp.requiresThreads, true);
+    // PlayAgain's PPSSPP build in a worker, not EmulatorJS's threaded core.
+    assert.equal(psp.player, 'ppsspp');
+    assert.equal(psp.ejsCore, undefined);
+    assert.ok(!psp.requiresThreads, 'the PSP build has no threads');
     // Disc-sized like PS1: Play in browser is attempted, Download instead stays.
     assert.equal(psp.iaExternalDownload, true);
     assert.equal(psp.iaAllowInBrowser, true);
@@ -238,10 +240,9 @@ describe('emulator console registry', () => {
     assert.equal(psp.iaInBrowserMaxMB, 64);
     assert.equal(psp.biosRequired, undefined);
     assert.deepEqual(psp.iaFileExtensions, ['.cso']);
-    // The threads flag is PSP's alone; every other core still has a single-thread fallback.
+    // Every core has a single-thread build now.
     for (const cfg of Object.values(consoles)) {
-      if (cfg.id !== 'psp')
-        assert.ok(!cfg.requiresThreads, `${cfg.id}: unexpected requiresThreads`);
+      assert.ok(!cfg.requiresThreads, `${cfg.id}: unexpected requiresThreads`);
     }
   });
 

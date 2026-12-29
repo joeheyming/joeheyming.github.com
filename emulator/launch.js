@@ -65,10 +65,29 @@
     '/emulator/play.js'
   ];
   const RUFFLE_PLAY_SCRIPTS = ['/emulator/key-sheet.js', '/emulator/play.js'];
+  const PPSSPP_PLAY_SCRIPTS = [
+    '/emulator/resumes.js',
+    '/emulator/psp/ppsspp-shared.js',
+    '/emulator/psp/ppsspp-touch.js',
+    '/emulator/psp/ppsspp-player.js',
+    '/emulator/play.js'
+  ];
 
-  /** Flash runs in Ruffle, which the flash page loads itself; no EmulatorJS mount. */
+  /**
+   * Flash runs in Ruffle, which the flash page loads itself. PSP runs its own
+   * PPSSPP build in a worker. Neither mounts EmulatorJS.
+   */
   function playScripts(cfg) {
-    return cfg.player === 'ruffle' ? RUFFLE_PLAY_SCRIPTS : PLAY_SCRIPTS;
+    if (cfg.player === 'ruffle') return RUFFLE_PLAY_SCRIPTS;
+    if (cfg.player === 'ppsspp') return PPSSPP_PLAY_SCRIPTS;
+    return PLAY_SCRIPTS;
+  }
+
+  /** What to fetch when the pointer heads for the game list. */
+  function playPreloads(cfg) {
+    if (cfg.player === 'ruffle') return [];
+    if (cfg.player === 'ppsspp') return ['/emulator/psp/ppsspp-worker.js'];
+    return ['https://cdn.emulatorjs.org/latest/data/loader.js'];
   }
 
   /**
@@ -361,9 +380,18 @@
     // EmulatorJS defaults EJS_threads to false. COI improves performance by
     // making threaded builds available; it is not required by most cores in
     // this registry. A browser without WebAssembly cannot run any of them,
-    // and PSP (PPSSPP) ships only a threaded build.
+    // and a core marked requiresThreads ships only a threaded build.
     if (cfg.requiresThreads) return false;
     return wasmSupported();
+  }
+
+  /**
+   * PPSSPP (PSP) is single-threaded by design, so missing isolation costs it
+   * nothing and the single-thread banner would only alarm.
+   * @param {{ player?: string }} cfg
+   */
+  function hasThreadedBuild(cfg) {
+    return cfg.player !== 'ppsspp';
   }
 
   function webgl2Supported() {
@@ -1151,13 +1179,7 @@
     bios()?.wireBiosControls(cfg);
     wireTvFocus(bootCard);
     lazy().then(
-      (l) =>
-        l.preloadOnIntent(
-          bootCard,
-          playScripts(cfg).concat(
-            cfg.player === 'ruffle' ? [] : ['https://cdn.emulatorjs.org/latest/data/loader.js']
-          )
-        ),
+      (l) => l.preloadOnIntent(bootCard, playScripts(cfg).concat(playPreloads(cfg))),
       () => {}
     );
   }
@@ -1844,7 +1866,7 @@
 
     coiReady().then((ok) => {
       if (runtimeBlocked || ok || window.crossOriginIsolated || !cfg) return;
-      if (!canRunWithoutCoi(cfg)) return;
+      if (!canRunWithoutCoi(cfg) || !hasThreadedBuild(cfg)) return;
       singleThreadMode = true;
       ensureSingleThreadNotice();
     });
@@ -1884,7 +1906,7 @@
           markRuntimeUnavailable('threads');
           return;
         }
-      } else {
+      } else if (hasThreadedBuild(cfg)) {
         singleThreadMode = true;
       }
     }

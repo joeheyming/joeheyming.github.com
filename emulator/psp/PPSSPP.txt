@@ -1,0 +1,34 @@
+PPSSPP WebAssembly core, GPL-3.0 (PPSSPP itself is GPL-2.0-or-later;
+libkirk, xBRZ and aemu_postoffice make the combination GPL-3.0). FFmpeg is LGPL-2.1.
+
+Upstream emulator: https://github.com/hrydgard/ppsspp v2.0.1
+(commit 267700baf996270cbc17dc8df31d6f817f6a25b2)
+WebAssembly build, shim and JIT: PlayAgain, https://playagain.app/licenses
+(sources served from https://playagain.app/cores/ppsspp/source/)
+
+This repo does not carry PlayAgain's source. core/ppsspp.js and
+core/ppsspp.wasm are committed; core/SHA256SUMS pins them and the source files.
+
+Getting the source:
+  bash emulator/psp/core/fetch-source.sh
+This downloads the build script, shim, JIT and patches into core/source/
+(gitignored) and keeps each file only if it matches core/SHA256SUMS.
+
+Rebuilding:
+  bash emulator/psp/core/source/build.sh
+build.sh fetches PPSSPP and its submodules at the pinned commit, applies the
+five patches, and writes ppsspp.js and ppsspp.wasm into core/. The build is
+reproducible: compare with `cd emulator/psp/core && shasum -a 256 -c SHA256SUMS`.
+The build uses Emscripten 6.0.12, which the script installs under
+~/.cache/playagain. It also writes the four LICENSE files next to the core.
+
+Updating: if PlayAgain changes its files, fetch-source.sh stops with a
+mismatch. Do not bypass it. Take the new source, the new ppsspp.js and
+ppsspp.wasm, and new SHA256SUMS together, since the patches are tied to the
+pinned PPSSPP commit, and tell the maintainer.
+
+What the build is: PPSSPP's libretro core on one thread (no SharedArrayBuffer),
+the IR interpreter with PlayAgain's WebAssembly JIT for hot IR blocks, the GL
+renderer on WebGL2 on an OffscreenCanvas, and PlayAgain's flat C API (pa_*).
+It is not an EmulatorJS core. ppsspp-worker.js drives it; ppsspp-player.js is
+the page side. No BIOS and no games are included.

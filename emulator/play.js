@@ -1,7 +1,7 @@
 // Play path for the /emulator/ shell, loaded by launch.js once a game is
 // chosen. `window.emulatorPlay.play(romSource, cfg, opts)` swaps the boot
 // card for the game container, mounts the play chrome, and hands the ROM to
-// Ruffle or emulatorEjsMount. Nothing here runs on the first screen.
+// Ruffle, the PSP player, or emulatorEjsMount. Nothing here runs on the first screen.
 (function () {
   'use strict';
 
@@ -61,7 +61,7 @@
   }
 
   /**
-   * @param {{ showSaveStates?: boolean, audioUnlock?: boolean, audioNote?: string }} cfg
+   * @param {{ player?: string, showSaveStates?: boolean, audioUnlock?: boolean, audioNote?: string }} cfg
    * @param {() => void} onExit
    */
   function mountPlayChrome(cfg, onExit) {
@@ -103,11 +103,12 @@
 
     document.getElementById('emu-game-list-btn')?.addEventListener('click', onExit);
     document.getElementById('emu-sound-btn')?.addEventListener('click', unlockGameAudio);
+    const states = cfg.player === 'ppsspp' ? window.emulatorPpsspp : window.emulatorEjsMount;
     document.getElementById('emu-save-btn')?.addEventListener('click', () => {
-      window.emulatorEjsMount?.saveQuickState();
+      states?.saveQuickState();
     });
     document.getElementById('emu-load-btn')?.addEventListener('click', () => {
-      window.emulatorEjsMount?.loadQuickState();
+      states?.loadQuickState();
     });
     document.getElementById('game-container')?.addEventListener(
       'pointerdown',
@@ -161,7 +162,7 @@
 
   /**
    * @param {Blob} romSource
-   * @param {{ id: string, player?: string }} cfg
+   * @param {{ id: string, player?: string, showSaveStates?: boolean }} cfg
    * @param {{ romName: string, title: string, biosFile: File | null, onExit: () => void, resume?: boolean }} opts
    */
   async function play(romSource, cfg, opts) {
@@ -184,6 +185,22 @@
 
     if (cfg.player === 'ruffle') {
       await mountRuffle(romSource);
+      return;
+    }
+
+    if (cfg.player === 'ppsspp') {
+      const ppsspp = window.emulatorPpsspp;
+      if (!ppsspp) {
+        console.error('emulatorPlay: emulatorPpsspp missing after loading the play scripts.');
+        return;
+      }
+      await ppsspp.mount({
+        cfg,
+        romSource,
+        romName: opts.romName,
+        title: opts.title,
+        resume: !!opts.resume
+      });
       return;
     }
 

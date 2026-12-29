@@ -294,8 +294,8 @@
       howto: [
         'Tap a game, then Play in browser. Games up to 64 MB load in the page; a 30 MB game takes about a minute.',
         'Bigger games show Download from Internet Archive. Save the .cso, then load it here.',
-        'PSP needs threads: use desktop Chrome, Edge, or Firefox. It will not start on a plain localhost server.',
-        'Arrow keys move the analog stick. On a touchscreen, dragging on the game screen does too, and a quick tap presses ×. A gamepad works too.'
+        'The emulator is PPSSPP with a WebAssembly JIT. It compiles the code a game runs most while it plays, so the first moments can be slower.',
+        'Arrow keys move the analog stick too. A gamepad works. On a touchscreen there is an on-screen pad; dragging on the game screen moves the stick, and a quick tap presses ×. Double-click the game for fullscreen.'
       ],
       romHelp:
         'Play in browser works for games up to 64 MB and can take a minute or more. Bigger games download from Internet Archive; load the saved .cso here. Lighter 2D and early 3D games run best.',
@@ -306,7 +306,7 @@
         { label: '□ Square', key: 'S' },
         { label: '△ Triangle', key: 'A' },
         { label: 'L / R', key: 'Q / E' },
-        { label: 'Analog', key: 'Arrow keys / Drag' },
+        { label: 'Analog', key: 'Arrow keys / T F G H / Drag' },
         { label: 'Tap screen', key: 'Presses ×' },
         { label: 'Select', key: 'V' },
         { label: 'Start', key: 'Enter' },

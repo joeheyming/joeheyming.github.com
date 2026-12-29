@@ -33,6 +33,14 @@ export const CORE_NAMES = {
 const EMULATORJS = { label: 'EmulatorJS', href: 'https://emulatorjs.org/' };
 const LIBRETRO = { label: 'libretro and RetroArch', href: 'https://www.libretro.com/' };
 const RUFFLE = { label: 'Ruffle', href: 'https://ruffle.rs/' };
+const PPSSPP_CREDITS = [
+  { label: 'PPSSPP', href: 'https://www.ppsspp.org/', text: 'The PSP emulator.' },
+  {
+    label: 'PlayAgain',
+    href: 'https://playagain.app/licenses',
+    text: 'Its single-thread WebAssembly build and JIT (GPL-3.0).'
+  }
+];
 const ARCHIVE = { label: 'Internet Archive', href: 'https://archive.org/' };
 const PHOTOS = {
   label: 'Console photos by Evan Amos',
@@ -48,6 +56,7 @@ const MISSING = {
 /** @param {{ ejsCore?: string, player?: string }} cfg */
 function coreName(cfg) {
   if (cfg.player === 'ruffle') return 'Ruffle';
+  if (cfg.player === 'ppsspp') return 'PPSSPP';
   return (cfg.ejsCore && CORE_NAMES[cfg.ejsCore]) || '';
 }
 
@@ -72,8 +81,11 @@ function consoleAbout(cfg) {
 
   const core = coreName(cfg);
   const isFlash = cfg.player === 'ruffle';
+  const isPpsspp = cfg.player === 'ppsspp';
   const how = isFlash
     ? 'This page is a front end for Ruffle, an open-source Flash Player emulator written in Rust and compiled to WebAssembly. Ruffle plays the .swf file; this page adds the game list and the loading.'
+    : isPpsspp
+    ? 'This page runs PPSSPP, compiled to WebAssembly by PlayAgain, in a background worker. Its JIT turns the PSP code a game runs most into WebAssembly as it plays. The emulator itself is not written here; this site adds the game list, saves, and controls.'
     : `This page is a front end for EmulatorJS, which runs the ${core} core as WebAssembly. The emulator itself is not written here; this site adds the console picker, the game list, saves, and controls.`;
 
   /** @type {{ label?: string, text?: string, href?: string }[]} */
@@ -102,6 +114,7 @@ function consoleAbout(cfg) {
   /** @type {{ label?: string, text?: string, href?: string }[]} */
   const credits = [];
   if (isFlash) credits.push(RUFFLE);
+  else if (isPpsspp) credits.push(...PPSSPP_CREDITS);
   else credits.push({ ...EMULATORJS, text: 'The front end.' }, LIBRETRO);
   if (cfg.ejsCore === 'flycast') {
     credits.push(
@@ -116,7 +129,7 @@ function consoleAbout(cfg) {
         text: 'Its WebAssembly port.'
       }
     );
-  } else if (core && !isFlash) {
+  } else if (core && !isFlash && !isPpsspp) {
     credits.push({ label: core, text: `The ${cfg.title} emulator core.` });
   }
   if (cfg.iaBaseUrl) credits.push(ARCHIVE);
@@ -146,7 +159,7 @@ function hubAbout(consoles) {
     sections: [
       {
         heading: 'How it works',
-        text: 'This page is a front end for EmulatorJS, which runs open-source emulator cores as WebAssembly. The emulators are not written here; this site adds the console picker, the game list, saves, and controls. Flash games run on Ruffle.'
+        text: 'This page is a front end for EmulatorJS, which runs open-source emulator cores as WebAssembly. The emulators are not written here; this site adds the console picker, the game list, saves, and controls. Flash games run on Ruffle, and PSP runs PlayAgain’s WebAssembly build of PPSSPP.'
       },
       { heading: 'Which emulator runs each console', items: cores },
       {
@@ -159,6 +172,7 @@ function hubAbout(consoles) {
           { ...EMULATORJS, text: 'The front end.' },
           LIBRETRO,
           RUFFLE,
+          ...PPSSPP_CREDITS,
           ARCHIVE,
           PHOTOS,
           MISSING

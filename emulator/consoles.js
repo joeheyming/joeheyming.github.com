@@ -9,8 +9,10 @@
 //
 // Shared shell files (rom-browser, launch, internet-archive) read from this
 // object and reconfigure themselves automatically.
-// `requiresThreads` marks a core with no single-thread build (PSP): without
+// `requiresThreads` marks a core with no single-thread build: without
 // cross-origin isolation the console shows an unavailable card instead of booting.
+// `player` names a page-run player instead of EmulatorJS: 'ruffle' (Flash) or
+// 'ppsspp' (PSP, emulator/psp/ppsspp-player.js).
 // `desktopOnly` is a picker tile with no core. The page explains that and
 // links to `desktopUrl` (3DS → Azahar). It must not grow a ROM browser.
 // Consoles that need a system BIOS (Neo Geo, Sega CD, Saturn, PS1) set `biosRequired` +
@@ -540,16 +542,16 @@
       subtitle: 'PlayStation Portable',
       emoji: '🎮',
       logo: commonsPhoto('PSP-1000.png'),
-      // EmulatorJS core: ppsspp. The only core in the shell with no
-      // single-thread build (`requireThreads` in the EmulatorJS cores list),
-      // so launch.js refuses to boot it without cross-origin isolation.
-      ejsCore: 'psp',
-      requiresThreads: true,
-      // UMD dumps. EmulatorJS lists .elf / .prx too; those are homebrew.
+      // Not EmulatorJS. Its ppsspp core runs PPSSPP's plain interpreter on
+      // the web and needs SharedArrayBuffer. This runs PlayAgain's
+      // single-thread PPSSPP build with a WebAssembly JIT, vendored in
+      // emulator/psp/core/ (see PPSSPP.txt), through emulator/psp/ppsspp-player.js.
+      player: 'ppsspp',
+      // UMD dumps.
       fileAccept: '.iso,.cso,.pbp',
       fileExtsLabel: '.iso / .cso / .pbp',
       seoDescription:
-        'Browser PSP emulator. Pick a game from the PSP preservation collection on Internet Archive and play it in the page, or download a .cso and load it here. No BIOS to hunt down; saves and save states stay on this device. Needs a desktop browser with SharedArrayBuffer. Powered by EmulatorJS and PPSSPP.',
+        'Browser PSP emulator. Pick a game from the PSP preservation collection on Internet Archive and play it in the page, or download a .cso and load it here. No BIOS to hunt down; saves and save states stay on this device. Powered by PPSSPP with a WebAssembly JIT.',
       // Slate — the PSP's piano-black case, clear of PS1 blue and Neo Geo yellow.
       accentHex: '#475569',
       accentGoldHex: '#1e293b',

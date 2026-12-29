@@ -60,3 +60,6 @@ scripts/ralph/.last-branch
 /scripts/ralph/
 # GSC inspect helper: personal Search Console automation, kept local only.
 /scripts/gsc-inspect-url.sh
+
+# PSP core source: fetched from playagain.app by emulator/psp/core/fetch-source.sh, never committed.
+/emulator/psp/core/source/

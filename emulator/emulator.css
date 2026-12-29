@@ -1117,6 +1117,209 @@ kbd {
   height: 100%;
 }
 
+/* PSP player (emulator/psp/ppsspp-player.js): one 480×272 canvas, letterboxed. */
+#game:has(.psp-screen) {
+  position: relative;
+}
+
+#game .psp-screen {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  outline: none;
+}
+
+#game .psp-message,
+#game .psp-toast {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(90%, 520px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  font: 500 15px/1.4 Inter, system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+#game .psp-message {
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+#game .psp-toast {
+  bottom: 16px;
+}
+
+#game .psp-toast[hidden] {
+  display: none;
+}
+
+#game .psp-fs-bar {
+  display: none;
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 3;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(11, 11, 14, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}
+
+#game .psp-fs-bar:hover,
+#game .psp-fs-bar:focus-within {
+  opacity: 1;
+}
+
+#game-container:fullscreen #game .psp-fs-bar,
+#game:fullscreen .psp-fs-bar {
+  display: flex;
+}
+
+/* PSP on-screen pad (emulator/psp/ppsspp-touch.js). The layer passes touches
+   through to the game screen except on its own controls. */
+#game .psp-touch {
+  --s: 52px;
+  --gap: 6px;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  z-index: 2;
+}
+
+#game .psp-touch-btn,
+#game .psp-touch-stick {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(15, 23, 42, 0.38);
+  color: rgba(255, 255, 255, 0.85);
+  font: 700 calc(var(--s) * 0.42) / 1 Inter, system-ui, sans-serif;
+}
+
+#game .psp-touch-btn {
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+}
+
+#game .psp-touch-btn.is-pressed {
+  background: rgba(255, 255, 255, 0.4);
+  color: #0f172a;
+}
+
+/* D-pad, bottom left above the stick (where the PSP has them). */
+#game .psp-touch-up,
+#game .psp-touch-down,
+#game .psp-touch-left,
+#game .psp-touch-right {
+  border-radius: 12px;
+  font-size: calc(var(--s) * 0.34);
+}
+#game .psp-touch-up {
+  left: calc(16px + var(--s) + var(--gap));
+  bottom: calc(var(--s) * 4.6);
+}
+#game .psp-touch-down {
+  left: calc(16px + var(--s) + var(--gap));
+  bottom: calc(var(--s) * 2.4);
+}
+#game .psp-touch-left {
+  left: 16px;
+  bottom: calc(var(--s) * 3.5);
+}
+#game .psp-touch-right {
+  left: calc(16px + 2 * (var(--s) + var(--gap)));
+  bottom: calc(var(--s) * 3.5);
+}
+
+#game .psp-touch-stick {
+  left: calc(16px + var(--s) * 0.55);
+  bottom: 16px;
+  width: calc(var(--s) * 2);
+  height: calc(var(--s) * 2);
+  border-radius: 50%;
+}
+
+#game .psp-touch-nub {
+  width: 45%;
+  height: 45%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+}
+
+/* Face buttons, a diamond at the bottom right. */
+#game .psp-touch-triangle {
+  right: calc(16px + var(--s) + var(--gap));
+  bottom: calc(16px + 2 * (var(--s) + var(--gap)));
+}
+#game .psp-touch-circle {
+  right: 16px;
+  bottom: calc(16px + var(--s) + var(--gap));
+}
+#game .psp-touch-cross {
+  right: calc(16px + var(--s) + var(--gap));
+  bottom: 16px;
+}
+#game .psp-touch-square {
+  right: calc(16px + 2 * (var(--s) + var(--gap)));
+  bottom: calc(16px + var(--s) + var(--gap));
+}
+
+#game .psp-touch-l,
+#game .psp-touch-r,
+#game .psp-touch-select,
+#game .psp-touch-start {
+  width: auto;
+  min-width: calc(var(--s) * 1.4);
+  height: calc(var(--s) * 0.7);
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: calc(var(--s) * 0.3);
+}
+#game .psp-touch-l {
+  left: 16px;
+  top: 12px;
+}
+#game .psp-touch-r {
+  right: 16px;
+  top: 12px;
+}
+#game .psp-touch-select {
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(calc(-100% - 8px));
+}
+#game .psp-touch-start {
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(8px);
+}
+
+@media (max-height: 480px) {
+  #game .psp-touch {
+    --s: 40px;
+  }
+}
+
 /* EmulatorJS's right cluster is 130×130 and its face buttons are 50px.
    Genesis, CD, 32X, and Saturn pack six of them into that box (see
    segaTouchControls). 40px matches those positions: the outer column
