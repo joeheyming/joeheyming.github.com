@@ -580,6 +580,36 @@
       height: 9px;
     }
 
+    /* VR headset (data-device from /shared/device-profile.js): targets are
+     * aimed with a wobbling laser, so every control is at least 44px and
+     * the compact toggle keeps its full size and opacity. */
+    html[data-device="xr"] .heyming-nav-toggle,
+    html[data-device="xr"][data-nav-size="compact"] .heyming-nav-toggle {
+      min-height: 44px;
+      padding: 10px 16px;
+      font-size: 14px;
+      opacity: 1;
+    }
+
+    html[data-device="xr"] .heyming-nav-close {
+      width: 44px;
+      height: 44px;
+    }
+
+    html[data-device="xr"] .heyming-nav-item {
+      min-height: 44px;
+      padding-top: 10px;
+      padding-bottom: 10px;
+    }
+
+    html[data-device="xr"] .heyming-nav-theme-option,
+    html[data-device="xr"] .heyming-nav-footer-link {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
     /* Mobile responsive */
     @media (max-width: 640px) {
       .heyming-nav-toggle {
@@ -661,10 +691,22 @@
     // DOM work and scrollIntoView never tax page load or arrow nav.
     ensureDrawerPopulated();
 
-    const searchInput = drawer.querySelector('.heyming-nav-search-input');
-    if (searchInput) {
-      setTimeout(() => searchInput.focus(), 80);
+    // Focusing the search box raises the on-screen keyboard on phones and
+    // VR headsets, covering the list. There, focus the close button instead
+    // so focus still moves into the drawer.
+    const target = wantsSoftKeyboardAvoidance()
+      ? drawer.querySelector('.heyming-nav-close')
+      : drawer.querySelector('.heyming-nav-search-input');
+    if (target) {
+      setTimeout(() => target.focus(), 80);
     }
+  }
+
+  function wantsSoftKeyboardAvoidance() {
+    if (window.deviceProfile && window.deviceProfile.kind === 'xr') return true;
+    return (
+      typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
+    );
   }
 
   function closeDrawer() {

@@ -369,21 +369,60 @@ body {
   padding: 0.45rem 0.8rem;
 }
 
+.sm-home-dropzone {
+  width: min(100%, 36rem);
+  margin: 0.25rem auto 0.1rem;
+  padding: 0.9rem 1.1rem;
+  border: 2px dashed color-mix(in srgb, var(--accent-primary) 55%, var(--border-subtle));
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.sm-home-dropzone:hover,
+.sm-home.is-drop .sm-home-dropzone {
+  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-2));
+}
+
+.sm-home-dropzone:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.sm-home-dropzone-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.sm-home-dropzone-sub {
+  font-size: 0.82rem;
+  color: var(--text-2);
+}
+
 .sm-home-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 0.6rem;
   margin: 0.2rem 0 0.15rem;
 }
 
 .sm-home-browse {
   align-self: center;
   margin: 0;
-  padding: 0.85rem 1.7rem;
+  padding: 0.78rem 1.45rem;
   border: 0;
   border-radius: 999px;
   background: linear-gradient(135deg, var(--accent-primary-bg), var(--accent-primary));
   color: var(--text-on-accent);
-  font-size: 1.05rem;
+  font-size: 0.98rem;
   font-weight: 700;
   cursor: pointer;
   text-decoration: none;
@@ -391,8 +430,10 @@ body {
 }
 
 .sm-home-browse-secondary {
-  background: transparent;
+  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
   color: var(--text-1);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none;
 }
 
 .sm-home-browse:hover {
@@ -948,9 +989,11 @@ body.mobile .sm-hint-text {
 }
 
 /* Keyboard play on a desktop: the on-screen arrows are dead weight, and
-   the stage wants that height. Touch laptops keep them (body.mobile). */
+   the stage wants that height. Touch laptops keep them (body.mobile), and
+   so does a VR headset, whose laser reports a fine pointer but has no
+   keyboard (data-device="xr", from /shared/device-profile.js). */
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  body:not(.mobile) .step-button-container {
+  html:not([data-device='xr']) body:not(.mobile) .step-button-container {
     display: none;
   }
 }
@@ -1096,6 +1139,8 @@ body.mobile .sm-hint-text {
 /* Nothing to restart or score on the song menu. */
 body:has(#sm-micro.is-home) .sm-toolbar .sm-play-rail .sm-speed,
 body:has(#sm-micro.is-home) #restart-btn,
+body:has(#sm-micro.is-home) #pause-btn,
+body:has(#sm-micro.is-home) #songs-btn,
 body:has(#sm-micro.is-home) #scoreToggle {
   display: none !important;
 }
@@ -1458,6 +1503,27 @@ game-over-modal.visible {
     gap: 32px;
     padding: 24px 40px;
   }
+}
+
+/* Pause above the fullscreen lanes: the audio bar sits outside #sm-micro,
+   so without a keyboard this is the only way to pause in fullscreen. */
+.fullscreen-pause-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12px;
+  width: 56px;
+  height: 56px;
+  font-size: 24px;
+  border-radius: 50%;
+  background: var(--scrim);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--hairline-strong);
+  cursor: pointer;
+}
+
+.fullscreen-pause-button:hover {
+  border-color: var(--text-1, #fff);
 }
 
 /* Fullscreen exit button - top right corner */

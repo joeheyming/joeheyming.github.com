@@ -122,6 +122,30 @@ body.mobile #touch-ui.hidden {
   gap: var(--action-gap, 10px);
   align-items: center;
 }
+#touch-actions .row.xr-only {
+  display: none;
+}
+body.xr #touch-actions .row.xr-only {
+  display: flex;
+}
+.touch-btn.action.turn {
+  width: var(--fire-size, 72px);
+  font-size: 26px;
+}
+
+/* Headset: the page floats as a large panel and is aimed at with a laser,
+   so the buttons get a bigger, easier target and a hover cue. */
+body.xr #touch-move {
+  --dpad-cell: 96px;
+}
+body.xr #touch-actions {
+  --action-size: 68px;
+  --fire-size: 84px;
+  --action-gap: 14px;
+}
+body.xr .touch-btn:hover {
+  border-color: var(--pure-white);
+}
 
 @media (max-height: 420px) {
   #touch-move {

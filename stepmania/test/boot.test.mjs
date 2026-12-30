@@ -38,19 +38,12 @@ describe('StepMania boot does not wait on the whole app', () => {
     const main = read('js/main.js');
     assert.match(main, /import\('\.\/play\.js'\)/);
     assert.match(main, /import\('\.\/zenius-browser\.js'\)/);
-    assert.match(main, /import\('\.\/zeniusEntry\.js'\)/);
   });
 
-  it('opens a zenius chart without the play engine', () => {
-    const specs = staticSpecifiers(read('js/zeniusEntry.js'));
-    for (const banned of ['./stepmania.js', './play.js', './mainPageController.js']) {
-      assert.equal(specs.includes(banned), false, banned);
-    }
+  it('does not load Tailwind Play CDN or prefetch Zenius through a proxy', () => {
     const html = read('index.html');
-    const prefetch = html.indexOf('__zeniusPagePrefetch');
-    const sheet = html.indexOf('stepmania-utilities.css');
     assert.doesNotMatch(html, /cdn\.tailwindcss\.com/);
-    assert.ok(prefetch > 0 && sheet > prefetch);
+    assert.doesNotMatch(html, /__zeniusPagePrefetch/);
   });
 
   it('loads the catalog UI from the play controller only on demand', () => {

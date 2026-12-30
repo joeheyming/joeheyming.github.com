@@ -224,6 +224,7 @@ function landerHtml(cfg) {
     <script src="/analytics.js"></script>
     ${siteBootTag({ navSize: 'compact', shareFab: 'off' })}
 
+    <script src="/shared/device-profile.js"></script>
     <script src="/emulator/leanback.js"></script>
     <script src="/emulator/consoles.js"></script>
     <script src="/emulator/consoles-copy.js"></script>

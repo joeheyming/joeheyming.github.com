@@ -6,79 +6,6 @@
     <!-- COI reloads once so AVI conversion can use SharedArrayBuffer.
          The song menu is plain HTML and does not wait on that. -->
     <script src="/coi-serviceworker.js"></script>
-    <!-- A zenius= link starts the chart download before Tailwind and the
-         play engine. js/zeniusEntry.js takes this head start once and hands it
-         to fetchZeniusSimfile; nothing else reads it. -->
-    <script>
-      (function () {
-        var zenius;
-        try {
-          zenius = new URLSearchParams(location.search).get('zenius');
-        } catch (e) {
-          return;
-        }
-        if (!zenius) return;
-        var id;
-        try {
-          id = new URL(zenius).searchParams.get('simfileid');
-        } catch (e) {
-          return;
-        }
-        if (!id) return;
-        [
-          'js/zeniusEntry.js',
-          'js/loading-overlay.js',
-          'js/songLoader.js',
-          'js/simfileParser.js'
-        ].forEach(function (href) {
-          var preload = document.createElement('link');
-          preload.rel = 'modulepreload';
-          preload.href = href;
-          document.head.appendChild(preload);
-        });
-        import('./js/zeniusEntry.js')
-          .then(function (mod) {
-            return mod.primeZeniusChart();
-          })
-          .catch(function () {});
-        var pageUrl =
-          'https://zenius-i-vanisher.com/v5.2/viewsimfile.php?simfileid=' + encodeURIComponent(id);
-        var proxy = 'https://proxy.cors.dev/?url=';
-        window.__zeniusPagePrefetch = {
-          id: id,
-          promise: fetch(proxy + encodeURIComponent(pageUrl))
-            .then(function (response) {
-              if (!response.ok) throw new Error(String(response.status));
-              return response.text();
-            })
-            .then(function (html) {
-              var match = html.match(/href="([^"]*\.(?:ssc|sma|sm))"/i);
-              var chartUrl = null;
-              if (match) {
-                try {
-                  chartUrl = new URL(
-                    match[1].replace(/&amp;/g, '&'),
-                    'https://zenius-i-vanisher.com/v5.2/'
-                  ).href;
-                } catch (e) {
-                  chartUrl = null;
-                }
-              }
-              var chartText = chartUrl
-                ? fetch(proxy + encodeURIComponent(chartUrl))
-                    .then(function (response) {
-                      if (!response.ok) throw new Error(String(response.status));
-                      return response.text();
-                    })
-                    .catch(function () {
-                      return null;
-                    })
-                : Promise.resolve(null);
-              return { html: html, chartUrl: chartUrl, chartText: chartText };
-            })
-        };
-      })();
-    </script>
     <!-- Global site tag (gtag.js) - Google Analytics -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q62Q3E20Y0"></script>
     <script src="/analytics.js"></script>
@@ -358,6 +285,16 @@
             <span class="restart-text-label">Restart</span>
           </button>
 
+          <button id="pause-btn" class="restart-btn" type="button" title="Pause (Space)">
+            <span class="restart-icon-only" data-pause-icon>⏸️</span>
+            <span class="restart-text-label" data-pause-label>Pause</span>
+          </button>
+
+          <button id="songs-btn" class="restart-btn" type="button" title="Back to songs">
+            <span class="restart-icon-only">🎵</span>
+            <span class="restart-text-label">Songs</span>
+          </button>
+
           <button id="settings-btn" class="restart-btn" title="Keys and scroll" type="button">
             <span class="restart-icon-only">⌨️</span>
             <span class="restart-text-label">Keys</span>
@@ -425,6 +362,39 @@
           <div id="sm-home" class="sm-home">
             <h3 class="sm-home-title">Pick a song</h3>
             <p id="sm-boot-error" class="sm-boot-error" role="alert" hidden></p>
+            <div
+              id="sm-home-dropzone"
+              class="sm-home-dropzone"
+              role="button"
+              tabindex="0"
+              aria-label="Drop a simfile zip here, or click to choose a file"
+            >
+              <span class="sm-home-dropzone-title">
+                Drop a simfile
+                <code>.zip</code>
+                onto this page
+              </span>
+              <span class="sm-home-dropzone-sub">or click to choose a .zip, .sm, or .ssc file</span>
+            </div>
+            <div class="sm-home-actions">
+              <a
+                id="sm-home-download"
+                class="sm-home-browse"
+                href="https://zenius-i-vanisher.com/v5.2/simfiles.php"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Download songs on Zenius ↗
+              </a>
+              <button
+                type="button"
+                id="sm-home-browse"
+                class="sm-home-browse sm-home-browse-secondary"
+                data-initial-focus
+              >
+                Browse songs
+              </button>
+            </div>
             <section class="sm-home-section sm-home-popular" id="sm-home-popular" hidden>
               <h4 class="sm-home-heading">
                 <button
@@ -439,11 +409,6 @@
               </h4>
               <div id="sm-home-popular-chips" class="sm-home-chips"></div>
             </section>
-            <div class="sm-home-actions">
-              <button type="button" id="sm-home-browse" class="sm-home-browse" data-initial-focus>
-                Browse songs
-              </button>
-            </div>
             <div class="sm-home-lists">
               <section class="sm-home-section">
                 <h4 class="sm-home-heading">Recent</h4>
@@ -539,6 +504,15 @@
 
           <!-- Fullscreen Step Buttons (only visible in fullscreen) -->
           <div id="fullscreen-controls" class="fullscreen-only-controls">
+            <button
+              id="fs-pause-btn"
+              class="fullscreen-pause-button"
+              type="button"
+              title="Pause (Space)"
+              aria-label="Pause"
+            >
+              <span data-pause-icon>⏸️</span>
+            </button>
             <div class="fullscreen-step-buttons">
               <step-button direction="left" color="red" id="fs-button0"></step-button>
               <step-button direction="down" color="blue" id="fs-button1"></step-button>

@@ -166,6 +166,7 @@ When adding or fixing an app for Search:
 | `/feedback.js`     | `<feedback-button>` web component → Google Form                                                                                                | Through `/site.js`                                                                                                                        |
 | `/share.js`        | Related-projects panel from `apps-registry.json` `related` field                                                                               | Through `/site.js` (`data-skip="share"` on pages without `related` entries)                                                               |
 | `/shared/lazy.js`  | ES module: `loadScript`, `loadScriptsInOrder`, `once`, `preload`, `preloadOnIntent`, the one just-in-time loader                              | Import (or `import()` from a classic script) wherever code loads on demand; see [Loading code just in time](#loading-code-just-in-time)  |
+| `/shared/device-profile.js` | Classic script: `window.deviceProfile` (`xr` / `touch` / `desktop`) and `<html data-device>`; see [Meta Quest Browser](#meta-quest-browser-vr-headset) | Through `/site.js`; a plain tag first when the page's own code reads it at parse time |
 | `/proxy.js`        | `window.proxyService` — CORS-safe fetch with fallback proxies, caching, circuit breaker                                                        | Only when fetching cross-origin resources (ROMs, APIs, etc.)                                                                              |
 | `/gamepad-core.js` | ES-module Gamepad API normalization, standard button/axis names, deadzones, connection lifecycle, and one polling loop                         | Import from app-specific adapters; it deliberately emits no keyboard, mouse, or game actions                                              |
 | `/gamepad-keys.js` | ES-module adapter that synthesizes arrow / Enter / Escape for discrete keyboard-driven games; no-op when the Gamepad API is absent             | Opt-in via `type="module"` (see `2048/`). **Never** on native consumers (`emulator/`, `stepmania/`, `doom/`, `pacman/`)                     |
@@ -256,6 +257,21 @@ Two consequences for code:
 
 - A host callback that throws must not corrupt shared state. `play/shared/pointer-surface.js` records its pointer tracking _before_ invoking `onEnter` / `onLeave` precisely because a throwing synth would otherwise strand keys in a pressed state on this device.
 - Feature-detect before promising a platform works. Re-verify with `/diag/` rather than assuming; it is dependency-free (classic script, no imports, no shared site scripts) so it still reports on engines where the normal machinery is what's broken.
+
+---
+
+## Meta Quest Browser (VR headset)
+
+The Touch controllers drive a laser pointer in the 2D browser. Assumed (not yet measured on a device; open `/diag/` on the headset and record the results here): the trigger arrives as `pointerdown` / `click` with `pointerType=mouse`, hover works, the thumbstick sends `wheel` events, there is no keyboard and no Gamepad API, and the user agent contains `OculusBrowser` and `Quest`. `/diag/` reports the pointer/hover media queries, `navigator.xr`, pointer lock, and has two hold pads that show whether both controllers can hold at once and whether a press also fires touch events.
+
+`/shared/device-profile.js` sets `window.deviceProfile = { kind: 'xr', pointerOnly: true }` and `<html data-device="xr">` for it (`?xr=1` / `?xr=0` force it on or off for the tab session, for desktop testing). `site.js` loads it ahead of `nav.js`; pages whose own code reads it at parse time (the emulator shells, the home page) load it with a plain tag first. A headset is **not** a TV: it has no D-pad keys, so `emulator/leanback.js` keeps it in web mode.
+
+What the profile switches on:
+
+- **Doom:** the touch overlay, pressable by the laser (with pointer capture so a wobble doesn't drop a held key), plus headset-only rows for turn left/right, menu up/down, and the automap. A trigger-held drag across the view turns; a quick click fires.
+- **StepMania:** the on-screen lanes stay visible at desktop widths. Pause/Resume and Songs buttons sit in the play rail for every device, with a Pause button over the fullscreen lanes.
+- **Emulators:** the EmulatorJS virtual gamepad for every console, with laser presses on pad buttons replayed as touch events (the pad listens for touch only). The native PSP player shows its pad.
+- **Nav drawer and home menu:** no auto-focus on the search box (it raises the on-screen keyboard), and 44px or larger targets.
 
 ---
 

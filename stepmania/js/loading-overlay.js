@@ -11,6 +11,7 @@ import { videoContextStatusMessage } from './videoContextCopy.js';
  */
 const STATES = {
   LOADING: 'loading',
+  DOWNLOAD: 'download',
   ERROR: 'error',
   READY: 'ready',
   HIDDEN: 'hidden'
@@ -24,6 +25,7 @@ const STATES = {
 const TOUCH = {
   hidden: { progress: false, title: true, play: 'refuse', audio: false },
   loading: { progress: true, title: true, play: 'refuse', audio: false },
+  download: { progress: false, title: true, play: 'refuse', audio: false },
   error: { progress: true, title: true, play: 'refuse', audio: false },
   ready: { progress: false, title: false, play: 'start', audio: true },
   readyWaiting: { progress: true, title: false, play: 'defer', audio: true }
@@ -173,6 +175,7 @@ class LoadingOverlayElement extends HTMLElement {
   render() {
     const isHidden = this._state === STATES.HIDDEN;
     const isLoading = this._state === STATES.LOADING;
+    const isDownload = this._state === STATES.DOWNLOAD;
     const isError = this._state === STATES.ERROR;
     const isReady = this._state === STATES.READY;
     const showCharts = isReady && this._charts.length > 0;
@@ -346,6 +349,7 @@ class LoadingOverlayElement extends HTMLElement {
         /* Dark-theme --success (#56d364) is too light for white type (~2:1).
            The accent, pulled toward black, keeps --text-on-accent readable. */
         .btn-play, .btn-solid {
+          box-sizing: border-box;
           width: 100%;
           padding: 0.85rem 1rem;
           border-radius: 0.85rem;
@@ -353,6 +357,10 @@ class LoadingOverlayElement extends HTMLElement {
           font-weight: 700;
           color: var(--text-on-accent);
           background: color-mix(in srgb, var(--accent-primary) 62%, var(--pure-black));
+          text-decoration: none;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
         }
         .btn-play:hover, .btn-solid:hover {
           background: color-mix(in srgb, var(--accent-primary) 78%, var(--pure-black));
@@ -365,7 +373,7 @@ class LoadingOverlayElement extends HTMLElement {
           padding: 0.55rem 0.4rem;
         }
         .btn-text:hover { color: var(--text-1); }
-        button:focus-visible {
+        button:focus-visible, a.btn-solid:focus-visible {
           outline: 3px solid var(--warning);
           outline-offset: 3px;
         }
@@ -374,6 +382,37 @@ class LoadingOverlayElement extends HTMLElement {
           color: var(--text-3);
           font-size: 0.8rem;
           line-height: 1.4;
+        }
+        .dropzone {
+          margin: 0.9rem 0 0.25rem;
+          padding: 1rem 0.9rem;
+          border: 2px dashed color-mix(in srgb, var(--accent-primary) 55%, var(--hairline-accent));
+          border-radius: 0.9rem;
+          background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 0.25rem;
+          cursor: pointer;
+          transition: border-color 140ms ease, background-color 140ms ease;
+        }
+        .dropzone:hover,
+        .dropzone.is-drop {
+          border-color: var(--accent-primary);
+          background: color-mix(in srgb, var(--accent-primary) 14%, var(--surface-2));
+        }
+        .dropzone:focus-visible {
+          outline: 3px solid var(--warning);
+          outline-offset: 2px;
+        }
+        .dropzone-title {
+          font-size: 0.92rem;
+          font-weight: 700;
+          color: var(--text-1);
+        }
+        .dropzone-sub {
+          font-size: 0.78rem;
+          color: var(--text-2);
         }
         .hidden { display: none !important; }
       </style>
@@ -406,14 +445,56 @@ class LoadingOverlayElement extends HTMLElement {
           <div class="actions ${isLoading ? '' : 'hidden'}" id="loading-buttons">
             <button type="button" class="btn-text" id="loading-browse-btn">Pick a different song</button>
           </div>
+          <div class="${isDownload ? '' : 'hidden'}" id="download-panel">
+            <div class="actions">
+              ${
+                this._downloadUrl
+                  ? `<a class="btn-solid" id="prompt-download-link" href="${escapeHtml(
+                      this._downloadUrl
+                    )}" target="_blank" rel="noopener noreferrer">Download .zip on Zenius ↗</a>`
+                  : ''
+              }
+            </div>
+            <div
+              class="dropzone"
+              id="overlay-dropzone"
+              role="button"
+              tabindex="0"
+              aria-label="Drop a simfile zip here, or click to browse files"
+            >
+              <span class="dropzone-title">Drop the .zip here to play</span>
+              <span class="dropzone-sub">or click to browse for a .zip, .sm, or .ssc file</span>
+            </div>
+            <input
+              id="overlay-file-input"
+              type="file"
+              accept=".zip,.smzip,.sm,.ssc,application/zip"
+              hidden
+            />
+            <div class="actions">
+              <button type="button" class="btn-text" id="download-back-btn">Pick a different song</button>
+            </div>
+          </div>
           <div class="actions ${isError ? '' : 'hidden'}" id="error-buttons">
-            <button type="button" class="btn-solid ${
-              this._allowRetry ? '' : 'hidden'
-            }" id="retry-btn">Retry</button>
+            ${
+              this._downloadUrl
+                ? `<a class="btn-solid" id="download-link" href="${escapeHtml(
+                    this._downloadUrl
+                  )}" target="_blank" rel="noopener noreferrer">Download .zip on Zenius ↗</a>`
+                : ''
+            }
+            <button type="button" class="${this._downloadUrl ? 'btn-text' : 'btn-solid'} ${
+      this._allowRetry ? '' : 'hidden'
+    }" id="retry-btn">Retry</button>
             <button type="button" class="${
-              this._allowRetry ? 'btn-text' : 'btn-solid'
+              this._allowRetry || this._downloadUrl ? 'btn-text' : 'btn-solid'
             }" id="back-btn">Pick a different song</button>
           </div>
+          ${
+            isError && this._downloadUrl
+              ? '<p class="video-status video-note">Download the simfile .zip, then drag it onto this page to play.</p>'
+              : ''
+          }
           <div class="actions ${isReady ? '' : 'hidden'}" id="ready-buttons">
             <button type="button" class="btn-play" id="play-btn" ${
               waitingForAudio ? 'disabled' : ''
@@ -437,6 +518,9 @@ class LoadingOverlayElement extends HTMLElement {
     const backBtn = this.shadowRoot.getElementById('back-btn');
     const readyBackBtn = this.shadowRoot.getElementById('ready-back-btn');
     const loadingBrowseBtn = this.shadowRoot.getElementById('loading-browse-btn');
+    const downloadBackBtn = this.shadowRoot.getElementById('download-back-btn');
+    const dropzone = this.shadowRoot.getElementById('overlay-dropzone');
+    const fileInput = this.shadowRoot.getElementById('overlay-file-input');
     const chartList = this.shadowRoot.getElementById('chart-list');
 
     if (playBtn) {
@@ -460,6 +544,41 @@ class LoadingOverlayElement extends HTMLElement {
     if (readyBackBtn) {
       readyBackBtn.addEventListener('click', () => {
         if (this._onBack) this._onBack();
+      });
+    }
+
+    if (downloadBackBtn) {
+      downloadBackBtn.addEventListener('click', () => {
+        if (this._onBack) this._onBack();
+      });
+    }
+
+    if (dropzone && fileInput) {
+      dropzone.addEventListener('click', () => fileInput.click());
+      dropzone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          fileInput.click();
+        }
+      });
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('is-drop');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('is-drop');
+      });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.remove('is-drop');
+        const file = e.dataTransfer?.files?.[0];
+        if (file && this._onFile) this._onFile(file);
+      });
+      fileInput.addEventListener('change', () => {
+        const file = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if (file && this._onFile) this._onFile(file);
       });
     }
 
@@ -641,9 +760,27 @@ class LoadingOverlayElement extends HTMLElement {
   }
 
   /**
+   * Show a download + drag-and-drop / file-browser prompt for a song URL.
+   * @param {{ title?: string, downloadUrl?: string, onFile?: (file: File) => void, onBack?: Function }} [options]
+   */
+  showDownloadPrompt(options = {}) {
+    this._state = STATES.DOWNLOAD;
+    this._title = options.title || 'Download simfile';
+    this._artist = '';
+    this._status = 'Download the simfile .zip, then drag it here or browse for the file.';
+    this._downloadUrl = options.downloadUrl || '';
+    this._onFile = options.onFile || null;
+    this._onBack = options.onBack || (() => this.hide());
+
+    this.render();
+    this.bindEvents();
+    this.focusPrimaryAction();
+  }
+
+  /**
    * @param {string} title
    * @param {string} message
-   * @param {{ onRetry?: Function, onBack?: Function, allowRetry?: boolean }} [options]
+   * @param {{ onRetry?: Function, onBack?: Function, allowRetry?: boolean, downloadUrl?: string }} [options]
    */
   showError(title, message, options = {}) {
     this._state = STATES.ERROR;
@@ -651,6 +788,7 @@ class LoadingOverlayElement extends HTMLElement {
     this._artist = '';
     this._status = message;
     this._allowRetry = options.allowRetry !== false;
+    this._downloadUrl = options.downloadUrl || '';
 
     this._onRetry = options.onRetry || (() => window.location.reload());
     this._onBack =

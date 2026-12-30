@@ -154,6 +154,42 @@ button:focus {
   white-space: pre-wrap;
 }
 
+.hold-pads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 0 0 18px;
+}
+
+.hold-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 120px;
+  padding: 18px;
+  background: #0d1226;
+  border: 2px dashed var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hold-pad[data-held='yes'] {
+  border-color: var(--pass);
+  background: #13361f;
+}
+
+.hold-state {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.lock-result {
+  color: var(--muted);
+}
+
 @media (max-width: 640px) {
   body {
     padding: 56px 16px 60px;

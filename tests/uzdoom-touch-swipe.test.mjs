@@ -12,6 +12,7 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -238,20 +239,34 @@ describe('BINDINGS table contract', () => {
     assert.deepEqual(alsoMouse, []);
   });
 
-  it('USE is bound to KeyE (not Space)', () => {
-    // Regression guard: the single most common GZDoom key-mapping
-    // landmine. Space is +jump; USE should be KeyE.
+  it('USE is bound to KeyE', () => {
     assert.equal(bindings.use.code, 'KeyE');
     assert.equal(bindings.use.keyCode, 69);
   });
 
-  it('JUMP is bound to Space (matches desktop +jump default)', () => {
-    // The mobile JUMP button is the touch-friendly mirror of pressing
-    // Space on desktop. If this drifts, the on-screen button stops
-    // jumping, which is the whole reason it exists.
-    assert.ok(bindings.jump, 'jump binding exists');
-    assert.equal(bindings.jump.code, 'Space');
-    assert.equal(bindings.jump.keyCode, 32);
+  it('JUMP sends the key the engine cfg binds to +jump', () => {
+    // The binds cfg maps Space to +use, so a Space JUMP button was a
+    // second USE. `j` is +jump there.
+    const cfg = readFileSync(join(__dirname, '..', 'doom', 'uzdoom-loader-engine.js'), 'utf8');
+    assert.match(cfg, /bind j "\+jump"/);
+    assert.match(cfg, /bind space "\+use"/);
+    assert.equal(bindings.jump.code, 'KeyJ');
+    assert.equal(bindings.jump.keyCode, 74);
+  });
+
+  it('headset-only buttons walk menus and open the automap', () => {
+    assert.equal(bindings.menuUp.code, 'ArrowUp');
+    assert.equal(bindings.menuDown.code, 'ArrowDown');
+    assert.equal(bindings.map.code, 'Tab');
+  });
+
+  it('every overlay button names a binding', () => {
+    const html = readFileSync(join(__dirname, '..', 'doom', 'index.html'), 'utf8');
+    const actions = [...html.matchAll(/class="touch-btn[^"]*"[^>]*data-action="([^"]+)"/g)].map(
+      (m) => m[1]
+    );
+    assert.ok(actions.includes('turnL') && actions.includes('map'), 'headset buttons present');
+    for (const action of actions) assert.ok(bindings[action], `${action} has a binding`);
   });
 
   it('turn bindings exist for both directions (used by SwipeController)', () => {

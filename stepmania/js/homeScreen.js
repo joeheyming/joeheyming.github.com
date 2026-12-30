@@ -316,9 +316,21 @@ export function bindHomeScreen(handlers = {}) {
   }
 
   const openPack = document.getElementById('sm-home-open-pack');
+  const dropZone = document.getElementById('sm-home-dropzone');
   const packInput = document.getElementById('sm-home-pack-input');
-  if (openPack && packInput) {
-    openPack.addEventListener('click', () => packInput.click());
+  if (packInput) {
+    if (openPack) {
+      openPack.addEventListener('click', () => packInput.click());
+    }
+    if (dropZone) {
+      dropZone.addEventListener('click', () => packInput.click());
+      dropZone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          packInput.click();
+        }
+      });
+    }
     packInput.addEventListener('change', () => {
       const file = packInput.files && packInput.files[0];
       packInput.value = '';
@@ -327,15 +339,36 @@ export function bindHomeScreen(handlers = {}) {
   }
 
   const dropTarget = document.getElementById('sm-home');
-  if (dropTarget && handlers.onOpenFile) {
-    dropTarget.addEventListener('dragover', (e) => {
+  if (handlers.onOpenFile) {
+    let dragDepth = 0;
+    const setDropping = (active) => {
+      if (dropTarget) dropTarget.classList.toggle('is-drop', active);
+    };
+    const hasFiles = (e) => {
+      const types = e.dataTransfer?.types;
+      return !types || Array.from(types).includes('Files');
+    };
+    document.addEventListener('dragenter', (e) => {
+      if (!hasFiles(e)) return;
       e.preventDefault();
-      dropTarget.classList.add('is-drop');
+      dragDepth += 1;
+      setDropping(true);
     });
-    dropTarget.addEventListener('dragleave', () => dropTarget.classList.remove('is-drop'));
-    dropTarget.addEventListener('drop', (e) => {
+    document.addEventListener('dragover', (e) => {
+      if (!hasFiles(e)) return;
       e.preventDefault();
-      dropTarget.classList.remove('is-drop');
+      setDropping(true);
+    });
+    document.addEventListener('dragleave', (e) => {
+      if (!hasFiles(e)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) setDropping(false);
+    });
+    document.addEventListener('drop', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth = 0;
+      setDropping(false);
       const file = e.dataTransfer?.files?.[0];
       if (file) handlers.onOpenFile(file);
     });

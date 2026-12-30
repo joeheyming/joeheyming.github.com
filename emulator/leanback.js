@@ -4,7 +4,9 @@
 (function () {
   'use strict';
 
-  const TV_UA_RE = /PlayStation|Xbox|BRAVIA|SmartTV|SMART-TV|Tizen|Web0S|HbbTV|Silk|Quest/i;
+  // A VR headset is not a TV: its controllers are a laser pointer with no
+  // D-pad keys (see /shared/device-profile.js), so it stays in web mode.
+  const TV_UA_RE = /PlayStation|Xbox|BRAVIA|SmartTV|SMART-TV|Tizen|Web0S|HbbTV|Silk/i;
 
   const KEY_NAVIGATION = new Set([
     'ArrowUp',
@@ -24,19 +26,21 @@
   const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
   /**
-   * @param {{ search?: string, userAgent?: string }} env
+   * @param {{ search?: string, userAgent?: string, deviceKind?: string }} env
    * @returns {{ isTv: boolean, source: 'queryParam'|'userAgent'|null }}
    */
   function detectMode(env) {
     const params = new URLSearchParams(env.search || '');
     if (params.get('tv') === '1') return { isTv: true, source: 'queryParam' };
+    if (env.deviceKind === 'xr') return { isTv: false, source: null };
     if (TV_UA_RE.test(env.userAgent || '')) return { isTv: true, source: 'userAgent' };
     return { isTv: false, source: null };
   }
 
   const MODE = detectMode({
     search: window.location.search || '',
-    userAgent: navigator.userAgent || ''
+    userAgent: navigator.userAgent || '',
+    deviceKind: window.deviceProfile ? window.deviceProfile.kind : ''
   });
 
   document.documentElement.dataset.mode = MODE.isTv ? 'tv' : 'web';

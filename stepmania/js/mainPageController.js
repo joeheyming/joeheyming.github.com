@@ -4,7 +4,6 @@
 import gameState from './gameState.js';
 import { resetGame } from './stepmania.js';
 import { fetchZeniusAudioFromZip, formatLoadError, isStructuralSongFailure } from './songLoader.js';
-import { rememberUnplayable } from './zeniusLibraryStorage.js';
 import { DifficultySelector } from './difficulty-selector.js';
 import { getURLParams, updateURLParams, clearURLParams } from './urlUtils.js';
 import { LoadingOverlay } from './loading-overlay.js';
@@ -20,7 +19,6 @@ import {
 import { buildTimingData, filterUnjudgableNotes } from './timingData.js';
 import { recordRecentPlay } from './zeniusLibraryStorage.js';
 import { hideHomeScreen, showHomeNotice, showHomeScreen } from './homeScreen.js';
-import { primeZeniusChart, zeniusChartWasAbandoned } from './zeniusEntry.js';
 import { logVideoError, logVideoLoad } from './videoLoadLogging.js';
 import { unpackZip, readZipFiles, packFromFilesPlayable, packFromSimfileText } from './packIo.js';
 import { songFromPack, playTimingForChart, revokePackObjectUrls } from './songFromPack.js';
@@ -105,6 +103,42 @@ export class MainPageController {
       });
     }
 
+    // Pause and leave without a keyboard (phones, VR headsets): Space and
+    // browser Back were the only ways before.
+    const pauseButtons = ['pause-btn', 'fs-pause-btn']
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
+    const syncPauseButtons = () => {
+      const paused = audioManager.paused;
+      for (const btn of pauseButtons) {
+        btn.querySelectorAll('[data-pause-icon]').forEach((el) => {
+          el.textContent = paused ? '▶️' : '⏸️';
+        });
+        btn.querySelectorAll('[data-pause-label]').forEach((el) => {
+          el.textContent = paused ? 'Resume' : 'Pause';
+        });
+        btn.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+      }
+    };
+    for (const btn of pauseButtons) {
+      btn.addEventListener('click', () => {
+        audioManager.toggle();
+        syncPauseButtons();
+      });
+    }
+    // Media events don't bubble; capture sees play/pause from any source.
+    document.addEventListener('play', syncPauseButtons, true);
+    document.addEventListener('pause', syncPauseButtons, true);
+
+    const songsBtn = document.getElementById('songs-btn');
+    if (songsBtn) {
+      songsBtn.addEventListener('click', () => {
+        audioManager.pause();
+        clearURLParams();
+        this.enterHome();
+      });
+    }
+
     const overlay = document.getElementById('loading-overlay');
     if (overlay && typeof overlay.setCancelHandler === 'function') {
       overlay.setCancelHandler(() => this.handleBackToBrowser());
@@ -155,95 +189,24 @@ export class MainPageController {
   }
 
   async loadFromZeniusURL(zeniusUrl, difficulty) {
-    // Prevent concurrent loads
-    if (this._isLoadingFromZenius) {
-      return false;
-    }
-    this._isLoadingFromZenius = true;
-
     this.lastZeniusUrl = zeniusUrl;
     this.lastDifficulty = difficulty;
     hideHomeScreen();
-    let simfileId = null;
+    updateURLParams({ zenius: zeniusUrl });
 
-    try {
-      const primed = await primeZeniusChart(zeniusUrl, difficulty);
-      if (!primed || primed.cancelled || zeniusChartWasAbandoned()) {
-        return false;
+    LoadingOverlay.showDownloadPrompt({
+      title: 'Download simfile',
+      downloadUrl: zeniusUrl,
+      onFile: (file) => {
+        void this.loadFromLocalFile(file);
+      },
+      onBack: () => {
+        LoadingOverlay.hide();
+        clearURLParams();
+        this.enterHome();
       }
-      simfileId = primed.simfileId || null;
-      const simfileData = primed.simfileData || {};
-      const songKey = primed.songKey;
-      const songData = primed.songData;
-      const parsedData = primed.parsedData;
-      if (!songKey || !songData || !parsedData) {
-        throw new Error('Could not read this chart.');
-      }
-
-      songManager.cacheParsedData(songKey, parsedData);
-
-      // Cache simfile metadata for the browser (video, difficulties)
-      const difficultyMeta = parsedData.charts.map((chart) => ({
-        rating: chart.rating || 0,
-        name: chart.difficulty || 'Unknown',
-        short: this.getDifficultyShortCode(chart.difficulty)
-      }));
-      void zeniusBrowser().then((browser) => {
-        browser.updateSimfileMetadata(simfileId, {
-          hasVideo: !!simfileData.aviUrl,
-          difficulties: difficultyMeta
-        });
-        if (simfileData.categoryId) {
-          browser.rememberCategory(simfileData.categoryId, simfileData.categoryName);
-        }
-      });
-
-      this.setCurrentSong(songKey, songData);
-      const liveDifficulty =
-        LoadingOverlay.state === 'ready' && Number.isInteger(LoadingOverlay.chartIndex)
-          ? LoadingOverlay.chartIndex
-          : difficulty || 0;
-      this.setCurrentDifficulty(liveDifficulty);
-
-      // Note: setCurrentDifficulty already calls DifficultySelector.setCharts and selectDifficultyByIndex
-      // Don't call them again here as it would reset the selection
-
-      updateURLParams({ zenius: zeniusUrl, difficulty: liveDifficulty });
-      const leave = () => this.handleBackToBrowser();
-      LoadingOverlay.setReadyHandlers({
-        onPlay: () => this.startPlaying(),
-        onBrowse: leave,
-        onBack: leave,
-        onDifficultyChange: (selectedIndex) => {
-          if (!this.isUpdatingDifficulty) {
-            songManager.setCurrentDifficulty(selectedIndex);
-            this.updateURLWithDifficulty(selectedIndex);
-          }
-        }
-      });
-
-      LoadingOverlay.updateProgress('Getting the audio');
-      document.getElementById('sub-title').textContent = simfileData.title;
-      if (!document.documentElement.dataset.baseTitle) {
-        document.documentElement.dataset.baseTitle = document.title;
-      }
-      document.title = simfileData.title + ' — ' + document.documentElement.dataset.baseTitle;
-      return await this.startSelectedSong(true, true);
-    } catch (error) {
-      LoadingOverlay.hide();
-      console.error('Error loading from Song Library URL:', error);
-      this.trackZeniusSongLoad('failed', 'song-data', error, simfileId);
-      const message =
-        formatLoadError(error) || 'Network error — try again or return to the song browser';
-      if (simfileId && isStructuralSongFailure(message)) {
-        rememberUnplayable(simfileId, message);
-      }
-      this.presentLoadError('Download failed', message);
-      showHomeScreen();
-      return false;
-    } finally {
-      this._isLoadingFromZenius = false;
-    }
+    });
+    return true;
   }
 
   /**
@@ -770,6 +733,7 @@ export class MainPageController {
       isStructuralSongFailure(text) || /no music file|not found on this device/i.test(text);
     LoadingOverlay.showError(structural ? "This chart can't be played here" : fallbackTitle, text, {
       allowRetry: !structural,
+      downloadUrl: this.lastZeniusUrl || '',
       onRetry: () => {
         void this.handleRetry();
       },

@@ -1006,7 +1006,8 @@
 .hos-app-card[data-engagement='novelty'] .hos-app-card-blurb {
   color: var(--text-3);
 }
-.hos-app-card[data-engagement='novelty']:hover {
+.hos-app-card[data-engagement='novelty']:hover,
+.hos-app-card[data-engagement='novelty']:focus-visible {
   opacity: 1;
 }
 
@@ -1221,6 +1222,13 @@
     min-height: 56px;
     min-width: 56px;
   }
+}
+
+/* VR headset: aimed with a laser at a distance, so keep the large target
+ * at every width (data-device from /shared/device-profile.js). */
+html[data-device='xr'] #hamburger-toggle {
+  min-height: 56px;
+  min-width: 56px;
 }
 
 @media (max-width: 768px) {

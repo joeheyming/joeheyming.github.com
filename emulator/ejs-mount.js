@@ -372,7 +372,9 @@
     } else {
       delete window.EJS_VirtualGamepadSettings;
     }
-    if (isPsp(cfg) ? deviceHasTouch() : primaryPointerIsTouch()) {
+    // A VR headset's laser reports a fine mouse and no touch, but it has no
+    // keyboard or gamepad either: the on-screen pad is its only controller.
+    if (isXrDevice() || (isPsp(cfg) ? deviceHasTouch() : primaryPointerIsTouch())) {
       window.EJS_defaultOptions['virtual-gamepad'] = 'enabled';
     } else {
       delete window.EJS_defaultOptions['virtual-gamepad'];
@@ -425,8 +427,12 @@
     // The PSP on-screen pad listens for touch events. A Windows touchscreen
     // often sends only pointer events, so replay a finger or pen as touch.
     if (isPsp(cfg)) {
-      installPspTouch();
+      installPspTouch(undefined, { mouse: isXrDevice() });
       installPspDragAim();
+    } else if (isXrDevice()) {
+      // Every EmulatorJS pad button listens for touch only, and a headset
+      // laser sends mouse-type pointers. Same replay, any console.
+      installPspTouch(undefined, { mouse: true });
     }
 
     const attachLoader = function () {
@@ -898,6 +904,12 @@
     const nav = typeof navigator === 'undefined' ? null : navigator;
     if (nav && Number(nav.maxTouchPoints) > 0) return true;
     return typeof window !== 'undefined' && 'ontouchstart' in window;
+  }
+
+  function isXrDevice() {
+    return (
+      typeof window !== 'undefined' && !!window.deviceProfile && window.deviceProfile.kind === 'xr'
+    );
   }
 
   function primaryPointerIsTouch() {
@@ -2115,10 +2127,15 @@
   /**
    * Replay a finger or pen as the touch events the on-screen PSP pad listens
    * for. Chrome already emits both, so a real touch event suppresses this.
+   * With `mouse`, a left-button mouse pointer on a pad button replays too:
+   * that is a VR headset's laser, and the pad has no other way to hear it.
+   * Mouse clicks elsewhere (the menu bar, the picture) are left alone.
    * @param {Document} [doc]
+   * @param {{ mouse?: boolean }} [opts]
    * @returns {boolean}
    */
-  function installPspTouch(doc) {
+  function installPspTouch(doc, opts) {
+    const replayMouse = !!(opts && opts.mouse);
     const root = doc || document;
     const game = root.getElementById('game');
     const view = root.defaultView || window;
@@ -2184,11 +2201,30 @@
       nativeTouch = ev.type !== 'touchend' && ev.type !== 'touchcancel';
     }
 
+    function onPadMouse(ev) {
+      if (!replayMouse || ev.pointerType !== 'mouse' || ev.button !== 0) return false;
+      const target = ev.target;
+      return !!(
+        target &&
+        typeof target.closest === 'function' &&
+        target.closest('.ejs_virtualGamepad_parent')
+      );
+    }
+
     function begin(ev) {
       if (nativeTouch) return;
-      if (ev.pointerType !== 'touch' && ev.pointerType !== 'pen') return;
+      const mouse = onPadMouse(ev);
+      if (!mouse && ev.pointerType !== 'touch' && ev.pointerType !== 'pen') return;
       active.add(ev.pointerId);
       if (ev.cancelable) ev.preventDefault();
+      // The laser wobbles; capture keeps the release on the pressed button.
+      if (mouse && typeof ev.target.setPointerCapture === 'function') {
+        try {
+          ev.target.setPointerCapture(ev.pointerId);
+        } catch (err) {
+          /* capture is best-effort */
+        }
+      }
       dispatchTouch('touchstart', ev);
     }
 

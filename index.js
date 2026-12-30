@@ -396,9 +396,16 @@ function initHamburgerMenu() {
       hamburgerPanel.classList.add('show');
       filterController.reset();
 
-      setTimeout(() => {
-        filterInput.focus();
-      }, 300);
+      // On a phone or VR headset, focusing the filter raises the on-screen
+      // keyboard over the list; leave focus where the tap put it.
+      const softKeyboard =
+        (window.deviceProfile && window.deviceProfile.pointerOnly) ||
+        (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+      if (!softKeyboard) {
+        setTimeout(() => {
+          filterInput.focus();
+        }, 300);
+      }
     } else {
       hamburgerToggle.classList.remove('active');
       hamburgerPanel.classList.remove('show');

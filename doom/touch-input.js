@@ -48,13 +48,16 @@ import { UZDoomLifecycle } from './lifecycle.js';
 //           uzdoom-loader.js) to stop SDL2's touch→mouse emulation
 //           from firing the weapon on every swipe. So keep FIRE as
 //           a keyboard-only action; the mouse1 channel is dead.
-//   use   — KeyE, not Space. In modern GZDoom, Space = +jump. This
-//           is the single most common landmine when mapping Doom keys.
-//   jump  — Space, the GZDoom default for +jump. Mobile users have no
-//           keyboard, so we expose it as a dedicated touch button.
+//   use   — KeyE. Space is also +use in our binds cfg
+//           (uzdoom-loader-engine.js), for classic-Doom muscle memory.
+//   jump  — KeyJ, the key that cfg binds to +jump. Space would be a
+//           second USE button.
 //   turn* — Arrow keys. Actual turning (not strafing). `,` and `.` are
 //           the +turnleft/+turnright aliases in Doom history but the
 //           default menu binds them to Arrows.
+//   menuUp/menuDown — Up/Down arrows. GZDoom menus read the raw arrow
+//           scancodes; in play the cfg binds them to +forward/+back.
+//   map   — Tab, the GZDoom automap toggle.
 //
 // Defined before the mobile early-return below so that unit tests on
 // non-mobile runtimes (e.g. jsdom in node:test) can import the pure
@@ -69,9 +72,12 @@ var BINDINGS = {
   turnL: { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
   turnR: { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
   use: { key: 'e', code: 'KeyE', keyCode: 69 },
-  jump: { key: ' ', code: 'Space', keyCode: 32 },
+  jump: { key: 'j', code: 'KeyJ', keyCode: 74 },
   menu: { key: 'Escape', code: 'Escape', keyCode: 27 },
   confirm: { key: 'Enter', code: 'Enter', keyCode: 13 },
+  menuUp: { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
+  menuDown: { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
+  map: { key: 'Tab', code: 'Tab', keyCode: 9 },
   fire: { key: 'Control', code: 'ControlLeft', keyCode: 17 },
   // Backslash → "+altattack". Throws the Castlevania sub-weapon
   // (whip jumps to the held subweapon's altfire state) and triggers
@@ -174,14 +180,16 @@ function createSwipeController(opts) {
 // `fine` pointer and thus fails the mobile check) can still reach
 // createSwipeController / BINDINGS. No DOM wiring has run yet, so this
 // is inert on desktop — desktop users get the exports and nothing else.
-export const UZDoomTouchInput = {
-  createSwipeController: createSwipeController,
-  bindings: BINDINGS
-};
+// --- Device detection ---------------------------------------------------
+//
+// A VR headset (window.deviceProfile.kind === 'xr', from
+// /shared/device-profile.js) gets the overlay too: its controllers are a
+// laser pointer whose clicks arrive as pointerType 'mouse', with no
+// keyboard and no pointer lock to fall back on.
 
-window.UZDoomTouchInput = UZDoomTouchInput;
-
-// --- Mobile detection ---------------------------------------------------
+function isXr() {
+  return !!(window.deviceProfile && window.deviceProfile.kind === 'xr');
+}
 
 function isMobile() {
   var coarseOnly =
@@ -191,11 +199,21 @@ function isMobile() {
   var isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
     navigator.userAgent
   );
-  return coarseOnly || isMobileUA;
+  return coarseOnly || isMobileUA || isXr();
 }
 
+export const UZDoomTouchInput = {
+  createSwipeController: createSwipeController,
+  bindings: BINDINGS,
+  isMobile: isMobile
+};
+
+window.UZDoomTouchInput = UZDoomTouchInput;
+
 if (isMobile()) {
+  var xr = isXr();
   document.body.classList.add('mobile');
+  if (xr) document.body.classList.add('xr');
 
   // --- Orientation tracking -----------------------------------------------
 
@@ -344,9 +362,18 @@ if (isMobile()) {
         },
         { passive: false }
       );
-      // Pointer fallback for styluses / trackpads.
+      // Pointer fallback for styluses / trackpads, and the headset laser,
+      // which reports as a mouse. The laser wobbles, so it captures the
+      // pointer: drifting off the button mid-hold doesn't drop the key.
       btn.addEventListener('pointerdown', function (e) {
-        if (e.pointerType === 'mouse') return;
+        if (e.pointerType === 'mouse' && !xr) return;
+        if (e.pointerType === 'mouse' && btn.setPointerCapture) {
+          try {
+            btn.setPointerCapture(e.pointerId);
+          } catch (_e) {
+            /* capture is best-effort */
+          }
+        }
         pressBtn(btn);
       });
       btn.addEventListener('pointerup', function () {
@@ -356,6 +383,9 @@ if (isMobile()) {
         releaseBtn(btn);
       });
       btn.addEventListener('pointerleave', function () {
+        releaseBtn(btn);
+      });
+      btn.addEventListener('lostpointercapture', function () {
         releaseBtn(btn);
       });
       btn.addEventListener('contextmenu', function (e) {
@@ -480,6 +510,48 @@ if (isMobile()) {
       },
       { passive: true }
     );
+
+    // --- Laser drag-to-turn + click-to-fire on canvas (headset only) ---
+    //
+    // Same gesture as the finger path above, driven by mouse-type pointer
+    // events: the headset has no touch events and no pointer lock, so a
+    // trigger-held drag across the view turns, and a quick click fires.
+    // Mouse events are swallowed below; pointer events still arrive.
+    if (xr) {
+      var laserId = null;
+      var laserTap = null;
+      canvas.addEventListener('pointerdown', function (e) {
+        if (e.pointerType !== 'mouse' || laserId !== null) return;
+        laserId = e.pointerId;
+        laserTap = { x: e.clientX, y: e.clientY, at: Date.now() };
+        swipe.start(e.clientX);
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch (_e) {
+          /* capture is best-effort */
+        }
+      });
+      canvas.addEventListener('pointermove', function (e) {
+        if (e.pointerId !== laserId) return;
+        if (laserTap) {
+          var dx = e.clientX - laserTap.x;
+          var dy = e.clientY - laserTap.y;
+          if (dx * dx + dy * dy > TAP_MAX_DIST * TAP_MAX_DIST) laserTap = null;
+        }
+        swipe.move(e.clientX);
+      });
+      var endLaser = function (e) {
+        if (e.pointerId !== laserId) return;
+        if (e.type === 'pointerup' && laserTap && Date.now() - laserTap.at <= TAP_MAX_MS) {
+          tapFire();
+        }
+        laserTap = null;
+        laserId = null;
+        swipe.end();
+      };
+      canvas.addEventListener('pointerup', endLaser);
+      canvas.addEventListener('pointercancel', endLaser);
+    }
 
     // --- Mouse event swallow ---
     //

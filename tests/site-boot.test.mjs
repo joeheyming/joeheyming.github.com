@@ -47,6 +47,7 @@ describe('site boot', () => {
     assert.deepEqual(
       scripts.map((s) => s.getAttribute('src')),
       [
+        '/shared/device-profile.js',
         '/shared/registry-path.js',
         '/shared/app-registry.js',
         '/nav.js',
@@ -64,6 +65,7 @@ describe('site boot', () => {
     assert.deepEqual(
       scripts.map((s) => s.getAttribute('src')),
       [
+        '/shared/device-profile.js',
         '/shared/registry-path.js',
         '/shared/app-registry.js',
         '/nav.js',
@@ -72,9 +74,9 @@ describe('site boot', () => {
         '/update-check.js'
       ]
     );
-    assert.equal(scripts[2].getAttribute('data-nav-size'), 'compact');
-    assert.equal(scripts[3].getAttribute('data-share-fab'), 'off');
-    assert.equal(scripts[4].hasAttribute('data-share-fab'), false);
+    assert.equal(scripts[3].getAttribute('data-nav-size'), 'compact');
+    assert.equal(scripts[4].getAttribute('data-share-fab'), 'off');
+    assert.equal(scripts[5].hasAttribute('data-share-fab'), false);
   });
 
   it('rewrites separate tags into one, keeping options and position', () => {

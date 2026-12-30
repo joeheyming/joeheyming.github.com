@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NAV_SOURCE = readFileSync(path.join(ROOT, 'nav.js'), 'utf8');
 
-function bootNav(savedTheme) {
+function bootNav(savedTheme, deviceKind) {
   const dom = new JSDOM(
     '<!doctype html><html><head><meta name="theme-color" content="#0e1217"></head><body></body></html>',
     {
@@ -28,6 +28,7 @@ function bootNav(savedTheme) {
   });
   window.fetch = () => Promise.reject(new Error('offline'));
   if (savedTheme) window.localStorage.setItem('hos-theme', savedTheme);
+  if (deviceKind) window.deviceProfile = { kind: deviceKind, pointerOnly: true, source: 'test' };
   const script = window.document.createElement('script');
   script.textContent = NAV_SOURCE;
   window.document.body.appendChild(script);
@@ -64,6 +65,23 @@ test('clicking Light persists and updates the document theme', () => {
     window.document.querySelector('meta[name="theme-color"]').getAttribute('content'),
     '#fafafa'
   );
+});
+
+/** Open the drawer and report which element holds focus once it settles. */
+async function focusAfterOpen(window) {
+  window.document.querySelector('.heyming-nav-toggle').click();
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  return window.document.activeElement;
+}
+
+test('opening the drawer focuses search on a desktop', async () => {
+  const focused = await focusAfterOpen(bootNav());
+  assert.ok(focused.classList.contains('heyming-nav-search-input'));
+});
+
+test('a VR headset gets the close button instead, so no on-screen keyboard pops up', async () => {
+  const focused = await focusAfterOpen(bootNav(undefined, 'xr'));
+  assert.ok(focused.classList.contains('heyming-nav-close'));
 });
 
 test('Auto clears the explicit theme and restores a saved choice on the next boot', () => {

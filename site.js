@@ -96,6 +96,11 @@
         { name: 'registry', src: '/shared/app-registry.js', pass: [] }
       ].concat(SCRIPTS)
     : SCRIPTS;
+  // Pages whose own code reads the profile at parse time load it with a
+  // plain tag first; everyone else gets it here, ahead of nav.js.
+  if (!window.deviceProfile) {
+    queue = [{ name: 'device-profile', src: '/shared/device-profile.js', pass: [] }].concat(queue);
+  }
   var anchor = self;
   queue.forEach(function (entry) {
     if (skip.indexOf(entry.name) !== -1) return;

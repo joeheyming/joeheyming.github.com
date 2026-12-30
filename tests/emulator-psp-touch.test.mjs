@@ -281,6 +281,44 @@ describe('PSP touch controls', () => {
   });
 });
 
+describe('VR headset laser', () => {
+  function bootXr() {
+    const dom = boot(
+      '<div id="game"><div class="ejs_virtualGamepad_parent"><div class="ejs_virtualGamepad_button">A</div></div><div class="ejs_menu_bar"><button type="button">⚙</button></div></div>'
+    );
+    dom.window.deviceProfile = { kind: 'xr', pointerOnly: true, source: 'userAgent' };
+    dom.window.matchMedia = () => ({ matches: false });
+    return dom;
+  }
+
+  it('shows the on-screen pad for every console', () => {
+    for (const core of ['nes', 'psp', 'segaGG']) {
+      const dom = bootXr();
+      mount(dom, core);
+      assert.equal(dom.window.EJS_defaultOptions['virtual-gamepad'], 'enabled', core);
+      assert.equal(dom.window.document.getElementById('game').dataset.pspTouch, 'on', core);
+    }
+  });
+
+  it('replays a laser press on a pad button as touch, and leaves the menu bar alone', () => {
+    const dom = bootXr();
+    const { window } = dom;
+    mount(dom, 'nes');
+    const padButton = window.document.querySelector('.ejs_virtualGamepad_button');
+    const menuButton = window.document.querySelector('.ejs_menu_bar button');
+    const seen = [];
+    padButton.addEventListener('touchstart', () => seen.push('pad start'));
+    padButton.addEventListener('touchend', () => seen.push('pad end'));
+    menuButton.addEventListener('touchstart', () => seen.push('menu start'));
+
+    const laser = { pointerType: 'mouse', pointerId: 2, clientX: 5, clientY: 5 };
+    padButton.dispatchEvent(pointer(window, 'pointerdown', laser));
+    padButton.dispatchEvent(pointer(window, 'pointerup', laser));
+    menuButton.dispatchEvent(pointer(window, 'pointerdown', { ...laser, pointerId: 3 }));
+    assert.deepEqual(seen, ['pad start', 'pad end']);
+  });
+});
+
 describe('PSP drag-to-aim', () => {
   function bootAim() {
     const dom = boot(

@@ -485,6 +485,42 @@
       </div>
 
       <div id="touch-actions">
+        <!-- Headset-only rows (body.xr): the laser has no swipe or pointer
+             lock to turn with, and no arrow keys to walk GZDoom menus. -->
+        <div class="row xr-only">
+          <button class="touch-btn action" type="button" data-action="menuUp" aria-label="Menu up">
+            ▲
+          </button>
+          <button
+            class="touch-btn action"
+            type="button"
+            data-action="menuDown"
+            aria-label="Menu down"
+          >
+            ▼
+          </button>
+          <button class="touch-btn action" type="button" data-action="map" aria-label="Automap">
+            MAP
+          </button>
+        </div>
+        <div class="row xr-only">
+          <button
+            class="touch-btn action turn"
+            type="button"
+            data-action="turnL"
+            aria-label="Turn left"
+          >
+            ↶
+          </button>
+          <button
+            class="touch-btn action turn"
+            type="button"
+            data-action="turnR"
+            aria-label="Turn right"
+          >
+            ↷
+          </button>
+        </div>
         <div class="row">
           <button
             class="touch-btn action wpn"

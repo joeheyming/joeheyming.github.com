@@ -37,6 +37,8 @@
   /** On a touch device, not the TV shell (its remote and pad drive the game). */
   function wantsPad() {
     if (window.__WATCH_TV__ === true) return false;
+    // A VR headset's laser is a mouse with no keyboard behind it.
+    if (window.deviceProfile && window.deviceProfile.kind === 'xr') return true;
     return Number(navigator.maxTouchPoints) > 0;
   }
 

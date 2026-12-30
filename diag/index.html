@@ -74,6 +74,23 @@
       </p>
       <button id="clear" type="button">Clear log</button>
       <div id="events" class="log">Waiting for input…</div>
+      <p class="hint">
+        Hold pads: press and hold one with each controller (or finger) to see whether two pointers
+        can be held at once, and whether a press also fires touch events.
+      </p>
+      <div class="hold-pads">
+        <div class="hold-pad" role="button" tabindex="0">
+          <strong>Hold pad A</strong>
+          <span class="hold-state"></span>
+        </div>
+        <div class="hold-pad" role="button" tabindex="0">
+          <strong>Hold pad B</strong>
+          <span class="hold-state"></span>
+        </div>
+      </div>
+      <p class="hint">Pointer lock: click below. Doom's mouse-look needs it.</p>
+      <button id="lock-test" type="button">Request pointer lock</button>
+      <span id="lock-result" class="lock-result">Not tried.</span>
     </section>
 
     <section id="pads-sec">

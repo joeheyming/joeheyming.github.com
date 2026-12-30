@@ -93,6 +93,39 @@
     }
   }
 
+  /** Which listed value a media feature matches, e.g. `(pointer: fine)` → "fine". */
+  function mediaValue(feature, values) {
+    if (typeof window.matchMedia !== 'function') return 'no matchMedia';
+    var hits = [];
+    for (var i = 0; i < values.length; i++) {
+      if (window.matchMedia('(' + feature + ': ' + values[i] + ')').matches) hits.push(values[i]);
+    }
+    return hits.length ? hits.join(', ') : 'unsupported';
+  }
+
+  /** XR support is async; patch the placeholder row once the promise settles. */
+  function probeImmersive() {
+    if (!navigator.xr || typeof navigator.xr.isSessionSupported !== 'function') return;
+    navigator.xr.isSessionSupported('immersive-vr').then(
+      function (ok) {
+        setEngineRow('immersive-vr', String(ok), ok ? 'pass' : 'warn');
+      },
+      function (err) {
+        setEngineRow('immersive-vr', 'threw: ' + err, 'fail');
+      }
+    );
+  }
+
+  function setEngineRow(label, value, cls) {
+    var keys = el('engine').querySelectorAll('.k');
+    for (var i = 0; i < keys.length; i++) {
+      if (keys[i].textContent !== label) continue;
+      var v = keys[i].nextElementSibling;
+      v.textContent = value;
+      v.className = 'v' + (cls ? ' ' + cls : '');
+    }
+  }
+
   function renderEngine() {
     var Ctor = audioCtor();
     var wasm = wasmStatus();
@@ -128,6 +161,17 @@
       ['AudioWorklet', worklet, worklet ? 'pass' : 'warn'],
       ['Pointer Events', pointer, verdict(pointer)],
       ['Touch Events', 'ontouchstart' in window],
+      [
+        'maxTouchPoints',
+        typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 'n/a'
+      ],
+      ['(pointer)', mediaValue('pointer', ['coarse', 'fine', 'none'])],
+      ['(any-pointer)', mediaValue('any-pointer', ['coarse', 'fine', 'none'])],
+      ['(hover)', mediaValue('hover', ['hover', 'none'])],
+      ['(any-hover)', mediaValue('any-hover', ['hover', 'none'])],
+      ['navigator.xr', !!navigator.xr],
+      ['immersive-vr', navigator.xr ? 'checking…' : 'no navigator.xr'],
+      ['Pointer Lock', 'requestPointerLock' in Element.prototype],
       ['navigator.getGamepads', pads, verdict(pads)],
       ['new KeyboardEvent()', kbd, verdict(kbd)],
       ['Device pixel ratio', window.devicePixelRatio],
@@ -241,6 +285,9 @@
         'key=' + ev.key + ' code=' + ev.code + ' keyCode=' + ev.keyCode + ' trusted=' + ev.isTrusted
       );
     }
+    if (ev.type === 'wheel') {
+      return 'deltaY=' + ev.deltaY + ' deltaX=' + ev.deltaX + ' deltaMode=' + ev.deltaMode;
+    }
     if (ev.type.indexOf('pointer') === 0) {
       return 'pointerType=' + ev.pointerType + ' button=' + ev.button + ' id=' + ev.pointerId;
     }
@@ -263,13 +310,35 @@
     el('events').textContent = log.join('\n');
   }
 
+  // pointermove fires constantly; log it only when the pointer kind or id changes.
+  var lastMove = '';
+
+  function recordMove(ev) {
+    var key = ev.pointerType + ':' + ev.pointerId;
+    if (key === lastMove) return;
+    lastMove = key;
+    record(ev);
+  }
+
+  // A wheel tick from a thumbstick arrives as a burst; log one line per burst.
+  var lastWheel = 0;
+
+  function recordWheel(ev) {
+    var now = Date.now();
+    if (now - lastWheel < 250) return;
+    lastWheel = now;
+    record(ev);
+  }
+
   function watchInput() {
     var types = [
       'pointerdown',
       'pointerup',
+      'pointercancel',
       'mousedown',
       'mouseup',
       'click',
+      'contextmenu',
       'keydown',
       'keyup',
       'touchstart',
@@ -279,6 +348,78 @@
     ];
     for (var i = 0; i < types.length; i++) {
       window.addEventListener(types[i], record, true);
+    }
+    window.addEventListener('pointermove', recordMove, true);
+    window.addEventListener('wheel', recordWheel, { capture: true, passive: true });
+  }
+
+  /* ── Hold pad ────────────────────────────────────────────────────── */
+
+  // Two pads so two controllers (or two fingers) can hold at once. Each shows
+  // which pointer holds it and whether a touch event accompanied the press,
+  // which decides whether touch-only on-screen gamepads can work at all.
+  function wireHoldPad(pad) {
+    var held = {};
+    var sawTouch = false;
+
+    function paint() {
+      var ids = [];
+      for (var id in held) ids.push(id + ' (' + held[id] + ')');
+      pad.setAttribute('data-held', ids.length ? 'yes' : 'no');
+      pad.querySelector('.hold-state').textContent =
+        (ids.length ? 'held by ' + ids.join(', ') : 'idle') +
+        ' · touch events: ' +
+        (sawTouch ? 'yes' : 'none yet');
+    }
+
+    pad.addEventListener('pointerdown', function (ev) {
+      held[ev.pointerId] = ev.pointerType;
+      if (pad.setPointerCapture) {
+        try {
+          pad.setPointerCapture(ev.pointerId);
+        } catch (err) {
+          /* capture is optional */
+        }
+      }
+      paint();
+    });
+    function release(ev) {
+      delete held[ev.pointerId];
+      paint();
+    }
+    pad.addEventListener('pointerup', release);
+    pad.addEventListener('pointercancel', release);
+    pad.addEventListener('touchstart', function () {
+      sawTouch = true;
+      paint();
+    });
+    paint();
+  }
+
+  /* ── Pointer lock ────────────────────────────────────────────────── */
+
+  function testPointerLock() {
+    var target = el('lock-test');
+    var out = el('lock-result');
+    if (typeof target.requestPointerLock !== 'function') {
+      out.textContent = 'requestPointerLock is missing';
+      return;
+    }
+    document.addEventListener('pointerlockchange', function () {
+      out.textContent = document.pointerLockElement === target ? 'locked (press Esc)' : 'released';
+    });
+    document.addEventListener('pointerlockerror', function () {
+      out.textContent = 'pointerlockerror: the browser refused';
+    });
+    try {
+      var result = target.requestPointerLock();
+      if (result && typeof result.then === 'function') {
+        result.then(null, function (err) {
+          out.textContent = 'rejected: ' + err;
+        });
+      }
+    } catch (err) {
+      out.textContent = 'threw: ' + err;
     }
   }
 
@@ -374,7 +515,11 @@
 
   function init() {
     renderEngine();
+    probeImmersive();
     watchInput();
+    var holdPads = document.querySelectorAll('.hold-pad');
+    for (var i = 0; i < holdPads.length; i++) wireHoldPad(holdPads[i]);
+    el('lock-test').addEventListener('click', testPointerLock);
     enableArrowScroll();
     el('tone').addEventListener('click', playTone);
     el('clear').addEventListener('click', function () {
