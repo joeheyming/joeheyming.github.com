@@ -846,6 +846,21 @@ class RomBrowserElement extends HTMLElement {
     // burst into a single render.
     const searchDebounce = window.debounceTask((value) => this.handleSearch(value), 120);
     searchInput.addEventListener('input', (e) => searchDebounce.schedule(e.target.value));
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'Enter') return;
+      if (typeof searchDebounce.cancel === 'function') searchDebounce.cancel();
+      this.handleSearch(searchInput.value);
+      const contentArea = this.shadowRoot.getElementById('contentArea');
+      const firstCard = contentArea && contentArea.querySelector('.rom-card');
+      if (!firstCard) return;
+      e.preventDefault();
+      e.heymingHandled = true;
+      if (this._romRoving && typeof this._romRoving.focusFirst === 'function') {
+        this._romRoving.focusFirst();
+      } else {
+        firstCard.focus({ preventScroll: false });
+      }
+    });
 
     if (this.iaClient) this.openBrowser();
   }

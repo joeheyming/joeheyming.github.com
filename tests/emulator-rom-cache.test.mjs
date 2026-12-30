@@ -204,11 +204,50 @@ describe('weaker hardware and earlier core load', () => {
     assert.equal(heavy['video-smoothing'], undefined);
   });
 
+  it('gives phones the light core, and drops audio_sync only on a ~60 Hz screen', () => {
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+      runScripts: 'outside-only',
+      url: 'https://joeheyming.github.io/emulator/n64/'
+    });
+    dom.window.eval(load('emulator/ejs-mount.js'));
+    const api = dom.window.emulatorEjsMount;
+
+    assert.equal(api.wantsLightCore({ touch: true }), true);
+    assert.equal(api.wantsLightCore({ tv: true }), true);
+    assert.equal(api.wantsLightCore({}), false);
+
+    assert.equal(api.canDropAudioSync({ tv: true }), true);
+    assert.equal(api.canDropAudioSync({ touch: true, frameMs: 16.7 }), true);
+    assert.equal(api.canDropAudioSync({ touch: true, frameMs: 8.3 }), false, '120 Hz');
+    assert.equal(api.canDropAudioSync({ touch: true, frameMs: 11.1 }), false, '90 Hz');
+    assert.equal(api.canDropAudioSync({ touch: true, frameMs: 0 }), false, 'no sample yet');
+    assert.equal(api.canDropAudioSync({ frameMs: 16.7 }), false, 'desktop');
+
+    const set = (device) => {
+      const vars = {};
+      const emu = {
+        coreName: 'mupen64plus_next',
+        gameManager: { setVariable: (name, value) => (vars[name] = value) }
+      };
+      return { applied: api.applyLightCoreDefaults(emu, device), vars };
+    };
+    const phone = set({ touch: true });
+    assert.equal(phone.applied, true);
+    assert.equal(phone.vars['mupen64plus-43screensize'], '320x240');
+    assert.equal(phone.vars['mupen64plus-ThreadedRenderer'], undefined);
+    assert.equal(set({ tv: true }).vars['mupen64plus-ThreadedRenderer'], 'True');
+    assert.equal(set({}).applied, false);
+  });
+
   it('preloads the EmulatorJS loader with the play scripts', () => {
     const launch = load('emulator/launch.js');
     assert.match(
       launch,
-      /preloadOnIntent\(\s*bootCard,\s*playScripts\(cfg\)\.concat\([\s\S]*cdn\.emulatorjs\.org\/latest\/data\/loader\.js/
+      /preloadOnIntent\(\s*bootCard,\s*playScripts\(cfg\)\.concat\(playPreloads\(cfg\)\)/
+    );
+    assert.match(
+      launch,
+      /function playPreloads[\s\S]*?cdn\.emulatorjs\.org\/latest\/data\/loader\.js/
     );
   });
 });

@@ -141,6 +141,13 @@ export function gameOwnsGamepad() {
   return document.documentElement.dataset.gamepadNav === 'game';
 }
 
+// The TV shell sets data-ime="open" while Android's on-screen keyboard is
+// up. The keyboard reads the controller itself; synthesized keys would
+// move focus off the field underneath it.
+export function keyboardOwnsGamepad() {
+  return document.documentElement.dataset.ime === 'open';
+}
+
 function deepActiveElement() {
   let el = document.activeElement;
   let guard = 0;
@@ -225,8 +232,9 @@ export function focusIdleControl() {
 
 const controller = createGamepadController({
   onFrame(pad, _snapshot, timestamp) {
-    if (gameOwnsGamepad()) {
+    if (gameOwnsGamepad() || keyboardOwnsGamepad()) {
       releaseAll();
+      armed = false;
       return;
     }
     let keys = pressedKeys(pad);

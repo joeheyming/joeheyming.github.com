@@ -39,6 +39,24 @@
 
   window.heymingAnalytics?.enable('play-counts');
 
+  // Median display frame interval, read by ejs-mount.js when it decides
+  // whether a phone can run without audio_sync. Unset until the sample ends.
+  if (typeof window.requestAnimationFrame === 'function') {
+    const gaps = [];
+    let last = 0;
+    const tick = (now) => {
+      if (last) gaps.push(now - last);
+      last = now;
+      if (gaps.length < 15) {
+        window.requestAnimationFrame(tick);
+        return;
+      }
+      gaps.sort((a, b) => a - b);
+      window.emulatorFrameMs = gaps[Math.floor(gaps.length / 2)];
+    };
+    window.requestAnimationFrame(tick);
+  }
+
   let runtimeBlocked = false;
   /** True when we booted a core without cross-origin isolation (no threads). */
   let singleThreadMode = false;

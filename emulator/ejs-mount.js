@@ -228,11 +228,45 @@
    */
   function applyVideoDefaults(options, nav) {
     const next = Object.assign({}, options);
-    // The Bravia shell is a WebView on a slow SoC. Smoothing is a per-frame
-    // filter, so drop it there whatever the reported core count says.
-    const onTvShell = typeof window !== 'undefined' && window.__WATCH_TV__ === true;
-    if (prefersLightVideo(nav) || onTvShell) next['video-smoothing'] = 'disabled';
+    // Smoothing is a per-frame filter. Drop it on the TV shell and on phones
+    // whatever the reported core count says.
+    if (prefersLightVideo(nav) || wantsLightCore(deviceClass())) {
+      next['video-smoothing'] = 'disabled';
+    }
     return next;
+  }
+
+  /**
+   * The core's frame runs on the main thread, so a tap during play waits for
+   * it. The Bravia shell and phones get the cheaper core settings.
+   * @param {{ tv?: boolean, touch?: boolean }} device
+   */
+  function wantsLightCore(device) {
+    return !!(device && (device.tv || device.touch));
+  }
+
+  /**
+   * On the Bravia shell, audio_sync held NES near 33 fps and ~59 fps without
+   * it. Without it RetroArch runs one core frame per display frame, so a 90 or
+   * 120 Hz phone would play games too fast. Phones drop it only after a frame
+   * sample shows a ~60 Hz screen.
+   * @param {{ tv?: boolean, touch?: boolean, frameMs?: number }} device
+   */
+  function canDropAudioSync(device) {
+    if (!device) return false;
+    if (device.tv) return true;
+    const frameMs = Number(device.frameMs);
+    return !!device.touch && Number.isFinite(frameMs) && frameMs >= 15 && frameMs <= 20;
+  }
+
+  function deviceClass() {
+    const win = typeof window === 'undefined' ? null : window;
+    return {
+      tv: !!win && win.__WATCH_TV__ === true,
+      touch: primaryPointerIsTouch(),
+      // Sampled by launch.js while the game list is up.
+      frameMs: win ? Number(win.emulatorFrameMs) || 0 : 0
+    };
   }
 
   function mount(opts) {
@@ -351,9 +385,7 @@
       installFlycastCorePaths();
       retroarchOpts.push({ name: 'system_directory', value: '/', isString: true });
     }
-    if (typeof window !== 'undefined' && window.__WATCH_TV__ === true) {
-      // On the Bravia shell, audio_sync held NES near 33 fps. Turning it off
-      // measured ~59 fps, so the TV build runs without it.
+    if (canDropAudioSync(deviceClass())) {
       retroarchOpts.push({ name: 'audio_sync', value: 'false', isString: false });
     }
     if (retroarchOpts.length > 0) {
@@ -788,26 +820,29 @@
   }
 
   /**
-   * Bravia shell only. mupen64plus_next's defaults (640x480 with GLideN64
-   * framebuffer, LOD and hybrid filtering) ran Super Mario 64 at about 7 fps
-   * on the TV. Native-size output with those effects off measured ~28 fps.
-   * Core variables are applied when the core starts; the menu can still
+   * Bravia shell and phones. mupen64plus_next's defaults (640x480 with
+   * GLideN64 framebuffer, LOD and hybrid filtering) ran Super Mario 64 at
+   * about 7 fps on the TV. Native-size output with those effects off measured
+   * ~28 fps. ThreadedRenderer needs the threaded core, which only the TV shell
+   * runs. Core variables are applied when the core starts; the menu can still
    * change them afterwards.
    * @param {{ coreName?: string, gameManager?: { setVariable?: Function } }} emu
+   * @param {{ tv?: boolean, touch?: boolean }} [device]
    */
-  function applyTvCoreDefaults(emu) {
-    if (!emu || window.__WATCH_TV__ !== true) return false;
+  function applyLightCoreDefaults(emu, device) {
+    const dev = device || deviceClass();
+    if (!emu || !wantsLightCore(dev)) return false;
     if (emu.coreName !== 'mupen64plus_next') return false;
     const gm = emu.gameManager;
     if (!gm || typeof gm.setVariable !== 'function') return false;
     const variables = {
       'mupen64plus-43screensize': '320x240',
       'mupen64plus-169screensize': '640x360',
-      'mupen64plus-ThreadedRenderer': 'True',
       'mupen64plus-HybridFilter': 'False',
       'mupen64plus-EnableLODEmulation': 'False',
       'mupen64plus-EnableFBEmulation': 'False'
     };
+    if (dev.tv) variables['mupen64plus-ThreadedRenderer'] = 'True';
     for (const name of Object.keys(variables)) {
       try {
         gm.setVariable(name, variables[name]);
@@ -837,7 +872,7 @@
       emu.on('start', function () {
         keepSavesInBrowser(emu);
         keepTouchPadVisible(emu);
-        applyTvCoreDefaults(emu);
+        applyLightCoreDefaults(emu);
         installTrackpadStick();
         installMouseStickDrag();
         installArrowStick();
@@ -2423,6 +2458,9 @@
     mount,
     prefersLightVideo,
     applyVideoDefaults,
+    wantsLightCore,
+    canDropAudioSync,
+    applyLightCoreDefaults,
     flycastCoreUrl,
     packGamepadSlots,
     keepSavesInBrowser,

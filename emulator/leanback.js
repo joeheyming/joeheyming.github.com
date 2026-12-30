@@ -44,6 +44,12 @@
   let modality = MODE.isTv ? 'key' : 'pointer';
   document.documentElement.dataset.modality = modality;
 
+  // Off-screen file inputs (.hidden-input) stay out of display:none for
+  // iPad Safari .click(), but must not catch TV remote / gamepad focus.
+  document.querySelectorAll('.hidden-input').forEach((el) => {
+    el.tabIndex = -1;
+  });
+
   function setModality(next) {
     if (modality === next) return;
     modality = next;
