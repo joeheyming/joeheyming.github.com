@@ -510,6 +510,7 @@
       // Prefer single-file disc images; .bin+.cue needs companions and is awkward.
       fileAccept: '.chd,.pbp,.iso,.bin,.cue,.zip,.7z',
       fileExtsLabel: '.chd / .pbp / .iso',
+      discSets: true,
       // PlayStation brand blue (not purple — site bias avoid).
       accentHex: '#0070d1',
       accentGoldHex: '#003791',
@@ -524,6 +525,7 @@
       iaPreferMetadata: true,
       iaExternalDownload: true,
       iaAllowInBrowser: true,
+      iaInBrowserMaxMB: 64,
       iaBinaryTimeout: 300000,
       iaMaxRetries: 1,
       biosRequired: true,

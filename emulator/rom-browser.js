@@ -349,6 +349,14 @@ class RomBrowserElement extends HTMLElement {
           border: 1px solid var(--hairline);
           border-radius: 0.75rem;
         }
+        .external-download .drop-hint {
+          font-size: 0.85rem;
+          color: var(--text-2);
+          border: 1px dashed var(--hairline);
+          border-radius: 0.5rem;
+          padding: 0.55rem 0.75rem;
+          text-align: center;
+        }
         .external-download h3 {
           margin: 0;
           font-size: 1.15rem;
@@ -1744,6 +1752,11 @@ class RomBrowserElement extends HTMLElement {
           <button type="button" class="primary" data-action="load-local">I have the file — load it</button>
           <button type="button" data-action="back-list">Back to list</button>
         </div>
+        <p class="drop-hint">${
+          cfg && cfg.discSets
+            ? 'Or drag and drop your saved disc file(s) here — drop all discs together for multi-disc games.'
+            : 'Or drag and drop your saved file here.'
+        }</p>
       </div>
     `;
 

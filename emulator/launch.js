@@ -131,6 +131,7 @@
    */
   function applyRomAccept(input, cfg) {
     if (!input) return;
+    input.multiple = !!(cfg && cfg.discSets);
     if (cfg && cfg.player === 'ruffle' && iosFilesPicker()) {
       input.removeAttribute('accept');
       return;
@@ -1892,13 +1893,90 @@
     const romInput = document.getElementById('romFileInput');
     if (romInput) {
       romInput.addEventListener('change', function () {
-        const file = this.files && this.files[0];
+        const picked = Array.from(this.files || []);
         this.value = '';
-        if (!file) return;
-        window.launchEmulator(file, file.name);
+        window.loadEmulatorFiles(picked);
+      });
+    }
+
+    if (cfg && !cfg.desktopOnly) {
+      let dragDepth = 0;
+      let overlay = null;
+      const hasFiles = (e) =>
+        !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
+      const hideOverlay = () => {
+        dragDepth = 0;
+        if (overlay) overlay.hidden = true;
+      };
+      const showOverlay = () => {
+        if (!overlay) {
+          overlay = document.createElement('div');
+          overlay.id = 'emu-drop-overlay';
+          overlay.className = 'emu-drop-overlay';
+          const exts = cfg.fileExtsLabel || cfg.fileAccept || '';
+          overlay.innerHTML =
+            `<span>Drop ${cfg.title} ${cfg.discSets ? 'disc(s)' : 'file'} to play</span>` +
+            (exts ? `<small>${exts}</small>` : '');
+          document.body.appendChild(overlay);
+        }
+        overlay.hidden = false;
+      };
+      window.addEventListener('dragenter', (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        dragDepth++;
+        showOverlay();
+      });
+      window.addEventListener('dragover', (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+      });
+      window.addEventListener('dragleave', (e) => {
+        if (!hasFiles(e)) return;
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) hideOverlay();
+      });
+      window.addEventListener('drop', (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        hideOverlay();
+        const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+        if (!files.length) return;
+        document.querySelector('rom-browser')?.closeBrowser?.();
+        window.loadEmulatorFiles(files);
       });
     }
   });
+
+  function acceptedFilesFor(files, cfg) {
+    const raw = (cfg && cfg.fileAccept) || '';
+    const exts = raw
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.startsWith('.'));
+    if (!exts.length) return files;
+    return files.filter((f) => {
+      const name = String((f && f.name) || '').toLowerCase();
+      return exts.some((ext) => name.endsWith(ext));
+    });
+  }
+
+  window.loadEmulatorFiles = function loadEmulatorFiles(files) {
+    const picked = Array.from(files || []);
+    if (!picked.length) return;
+    const cfg = window.getEmulatorConsole && window.getEmulatorConsole();
+    const valid = acceptedFilesFor(picked, cfg);
+    if (!valid.length) {
+      const exts = (cfg && (cfg.fileExtsLabel || cfg.fileAccept)) || 'a supported file';
+      insertBootNotice(`Expected ${exts} for ${(cfg && cfg.title) || 'this console'}.`);
+      return;
+    }
+    if (valid.length > 1 && cfg && cfg.discSets) {
+      import('/emulator/disc-set.js').then((m) => m.launchDiscSet(valid, insertBootNotice));
+      return;
+    }
+    window.launchEmulator(valid[0], valid[0].name);
+  };
 
   window.launchEmulator = async function launchEmulator(romSource, romName, options) {
     const cfg = window.getEmulatorConsole && window.getEmulatorConsole();

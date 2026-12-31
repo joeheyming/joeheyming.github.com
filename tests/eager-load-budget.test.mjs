@@ -11,8 +11,8 @@ import { eagerScripts, staticImportSpecifiers, totalBytes } from './import-graph
 const BUDGETS = {
   'doom/': 239_000,
   'stepmania/': 178_000,
-  'emulator/': 268_000,
-  'emulator/nes/': 403_000,
+  'emulator/': 272_000,
+  'emulator/nes/': 407_000,
   'play/': 141_000,
   'watch/': 298_000
 };
