@@ -618,8 +618,6 @@ export class MainPageController {
       });
     }
 
-    if (zeniusChartWasAbandoned()) return false;
-
     if (chartsShownEarly) {
       LoadingOverlay.markAudioReady();
       const videoUrl = currentSongData.video;
