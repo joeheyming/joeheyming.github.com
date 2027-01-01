@@ -1,12 +1,6 @@
 // Zenius Browser Web Component - ES Module
-import { ensureProxy } from './ensureProxy.js';
 import { adoptSharedStyles } from './sharedStyles.js';
 import { createComponentProxy } from './componentProxy.js';
-import {
-  parseZeniusHtmlContent,
-  parseZeniusSearchResults,
-  simfileItemsFromHtml
-} from './zeniusParsers.js';
 import {
   ZENIUS_BROWSER_SHADOW_HTML,
   createZeniusContentCard,
@@ -16,13 +10,13 @@ import {
   showZeniusLoadingOverlay,
   hideZeniusLoadingOverlay,
   showZeniusGridError,
+  showZeniusLinkOut,
   showZeniusSearchEmptyState,
   displayZeniusFavoritesGrid,
   renderZeniusRecentChips,
   updateZeniusSavedButtonLabel,
   updateZeniusBrowserLayout
 } from './zeniusRender.js';
-import { formatLoadError } from './loadError.js';
 import { matchesSearchText } from './searchText.js';
 
 /**
@@ -420,64 +414,18 @@ class ZeniusBrowserElement extends HTMLElement {
     }
   }
 
-  async loadContent(path) {
-    this.showLoading('Loading content...');
-    // A cached category returns on a microtask, and building every card then
-    // runs before the next paint. Wait for the loading state to paint first.
-    await window.afterNextPaint();
-
-    try {
-      let url;
-      if (path === '') {
-        url = 'https://zenius-i-vanisher.com/v5.2/simfiles.php?category=simfiles';
-      } else if (path.startsWith('categoryid=')) {
-        const categoryId = path.replace('categoryid=', '');
-        url = `https://zenius-i-vanisher.com/v5.2/viewsimfilecategory.php?categoryid=${categoryId}`;
-      } else {
-        url = `https://zenius-i-vanisher.com/v5.2/simfiles.php?category=${encodeURIComponent(
-          path
-        )}`;
-      }
-
-      const content = await this.fetchZeniusContent(url);
-      this.displayContent(content, path);
-    } catch (error) {
-      console.error('Error loading content:', error);
-      this.showError(`Could not load the song list: ${formatLoadError(error)}`, () => {
-        this.loadContent(path);
-      });
-    } finally {
-      this.hideLoading();
-    }
-  }
-
-  async fetchZeniusContent(url) {
-    if (this.cache.has(url)) {
-      return this.cache.get(url);
-    }
-
-    try {
-      // proxy.js loads on demand. The menu used to evaluate it up front.
-      await ensureProxy();
-      const html = await window.proxyService.fetchWithProxy(url, { skipDirect: true });
-      const gap = () => window.afterNextPaint();
-      await gap();
-      let content;
-      if (this.currentPath === '') {
-        content = parseZeniusHtmlContent(html, this.currentPath);
-      } else {
-        const items = await simfileItemsFromHtml(html, 0, gap);
-        content = {
-          type: items.length ? 'simfiles' : 'unknown',
-          items
-        };
-      }
-      this.cache.set(url, content);
-      return content;
-    } catch (error) {
-      console.error('Error fetching Zenius content:', error);
-      throw error;
-    }
+  /**
+   * Zenius sits behind a browser check that CORS proxies cannot pass, so the
+   * dialog no longer fetches song lists. It links out to the page instead.
+   * @param {string} _path
+   */
+  loadContent(_path) {
+    showZeniusLinkOut(this, {
+      label: 'Song lists live on Zenius',
+      message:
+        'Browse the Zenius catalog in a new tab, download a simfile .zip, then close this and drop it on the page.',
+      url: this.getCurrentUrl()
+    });
   }
 
   handleSearch(query) {
@@ -571,7 +519,11 @@ class ZeniusBrowserElement extends HTMLElement {
     updateZeniusBrowserLayout(this);
   }
 
-  async runZeniusSearch() {
+  /**
+   * Zenius search runs on Zenius itself, so this opens the catalog in a new
+   * tab rather than proxying the search request.
+   */
+  runZeniusSearch() {
     const songTitle = this.shadowRoot.getElementById('zenius-song-title').value.trim();
     const songArtist = this.shadowRoot.getElementById('zenius-song-artist').value.trim();
 
@@ -580,67 +532,16 @@ class ZeniusBrowserElement extends HTMLElement {
       return;
     }
 
-    if (this._searchAbortController) {
-      this._searchAbortController.abort();
-    }
-    this._searchAbortController = new AbortController();
-    const { signal } = this._searchAbortController;
-
-    this._searchReqId += 1;
-    const reqId = this._searchReqId;
+    const query = songTitle || songArtist;
     this._favoritesViewActive = false;
     this.setZeniusSpotlightUiVisible(false);
-    this.showLoading('Searching…');
-    // Paint the searching state before proxy.js or the request. A cold
-    // proxy.js is one long task, and it used to sit on this click.
-    await window.afterNextPaint();
-
-    try {
-      const params = new URLSearchParams();
-      params.set('songtitle', songTitle);
-      params.set('songartist', songArtist);
-      const url = `https://zenius-i-vanisher.com/v5.2/simfiles_search_ajax.php?${params.toString()}`;
-
-      await ensureProxy();
-      const html = await window.proxyService.fetchWithProxy(url, { skipDirect: true, signal });
-
-      if (reqId !== this._searchReqId) {
-        return;
-      }
-
-      const results = parseZeniusSearchResults(html);
-
-      if (results.length === 0) {
-        this.showSearchEmpty(
-          `No results for “${
-            songTitle || songArtist
-          }”. Try other spellings or use the Category tab.`
-        );
-        this.shadowRoot.getElementById('item-count').textContent = '0 results';
-        this.announceResultCount(0);
-        this.shadowRoot.getElementById('current-path').textContent = 'Search (no matches)';
-      } else {
-        this.displaySearchResults(results);
-        this.shadowRoot.getElementById('item-count').textContent = `${results.length} results`;
-        this.announceResultCount(results.length);
-        this.shadowRoot.getElementById('current-path').textContent = `Search: “${
-          songTitle || songArtist
-        }”`;
-      }
-    } catch (error) {
-      if (error && error.name === 'AbortError') {
-        return;
-      }
-      console.error('Zenius search failed:', error);
-      this.setZeniusSpotlightUiVisible(false);
-      this.showError(`Search failed: ${formatLoadError(error)}. Try again shortly.`, () => {
-        this.runZeniusSearch();
-      });
-    } finally {
-      if (reqId === this._searchReqId) {
-        this.hideLoading();
-      }
-    }
+    this.shadowRoot.getElementById('current-path').textContent = `Search: “${query}”`;
+    showZeniusLinkOut(this, {
+      label: `Search Zenius for “${query}”`,
+      message:
+        'Search on Zenius in a new tab, download the simfile .zip, then close this and drop it on the page.',
+      url: 'https://zenius-i-vanisher.com/v5.2/simfiles.php?category=simfiles'
+    });
   }
 
   reapplyCurrentListSort() {

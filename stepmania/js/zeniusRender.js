@@ -629,6 +629,40 @@ export function showZeniusGridError(browser, message, retryCallback = null) {
   }
 }
 
+/**
+ * Zenius sits behind a browser check that CORS proxies cannot pass, so the
+ * catalog opens in a real tab and the dialog only explains what to do next.
+ * @param {any} browser
+ * @param {{ label: string, message: string, url: string }} options
+ */
+export function showZeniusLinkOut(browser, { label, message, url }) {
+  browser.setZeniusSpotlightUiVisible(false);
+  browser._lastSimfileListForSort = [];
+  browser._lastListPath = 'linkout';
+  browser.shadowRoot.getElementById('list-toolbar').classList.add('hidden');
+  const gridEl = browser.shadowRoot.getElementById('content-grid');
+  gridEl.innerHTML = `
+  <div class="empty-state">
+    <div class="empty-state-icon">🔗</div>
+    <h3 class="linkout-label"></h3>
+    <p class="linkout-msg"></p>
+    <p>
+      <a class="linkout-btn" target="_blank" rel="noopener noreferrer"
+        style="display:inline-block;margin-top:0.5rem;padding:0.6rem 1.2rem;border-radius:999px;background:var(--accent-primary);color:var(--text-on-accent);font-weight:700;text-decoration:none;"
+        >Open on Zenius ↗</a
+      >
+    </p>
+  </div>
+`;
+  gridEl.querySelector('.linkout-label').textContent = label;
+  gridEl.querySelector('.linkout-msg').textContent = message;
+  const link = gridEl.querySelector('.linkout-btn');
+  if (link) link.href = url;
+  browser.initGridRovingTabIndex();
+  resetZeniusMainScroll(browser);
+  updateZeniusBrowserLayout(browser);
+}
+
 export function showZeniusSearchEmptyState(browser, message) {
   browser.setZeniusSpotlightUiVisible(false);
   browser._lastSimfileListForSort = [];
